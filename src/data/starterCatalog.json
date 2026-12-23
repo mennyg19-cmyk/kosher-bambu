@@ -1,0 +1,362 @@
+[
+  {
+    "id": "spinning-top",
+    "filename": "spinning-top.stl",
+    "title": "Spinning Top",
+    "category": "Toys & Fidgets",
+    "description": "A classic spinning top with a comfortable stem \u2014 great desk fidget fun.",
+    "tags": [
+      "toy",
+      "fidget",
+      "spinning",
+      "top"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 36.0,
+      "depth": 36.0,
+      "height": 33.0
+    },
+    "printTime": "~2h 51m",
+    "filamentWeight": "~12 g",
+    "filePath": "/models/spinning-top.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "hex-fidget-ring",
+    "filename": "hex-fidget-ring.stl",
+    "title": "Hex Fidget Ring",
+    "category": "Toys & Fidgets",
+    "description": "Smooth hexagonal fidget ring that rolls nicely between fingers.",
+    "tags": [
+      "fidget",
+      "ring",
+      "hex",
+      "toy"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 44.0,
+      "depth": 50.81,
+      "height": 8.0
+    },
+    "printTime": "~1h 11m",
+    "filamentWeight": "~5 g",
+    "filePath": "/models/hex-fidget-ring.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "mini-rocket",
+    "filename": "mini-rocket.stl",
+    "title": "Mini Rocket",
+    "category": "Toys & Fidgets",
+    "description": "Cute mini rocket with fins \u2014 perfect for space-themed play.",
+    "tags": [
+      "rocket",
+      "space",
+      "toy",
+      "mini"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 33.0,
+      "depth": 38.11,
+      "height": 46
+    },
+    "printTime": "~3h 51m",
+    "filamentWeight": "~16 g",
+    "filePath": "/models/mini-rocket.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "hex-pencil-cup",
+    "filename": "hex-pencil-cup.stl",
+    "title": "Hex Pencil Cup",
+    "category": "Desk & Organizers",
+    "description": "Hexagonal pencil cup to keep crayons and pencils tidy.",
+    "tags": [
+      "desk",
+      "organizer",
+      "pencil",
+      "cup"
+    ],
+    "filament": "PETG",
+    "dimensions": {
+      "width": 70.0,
+      "depth": 80.83,
+      "height": 80.0
+    },
+    "printTime": "~30h 10m",
+    "filamentWeight": "~126 g",
+    "filePath": "/models/hex-pencil-cup.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "cable-clip-comb",
+    "filename": "cable-clip-comb.stl",
+    "title": "Cable Clip Comb",
+    "category": "Desk & Organizers",
+    "description": "Comb-style clip that keeps charging cables neat on a desk.",
+    "tags": [
+      "cable",
+      "clip",
+      "desk",
+      "organizer"
+    ],
+    "filament": "PETG",
+    "dimensions": {
+      "width": 80.0,
+      "depth": 16.0,
+      "height": 18
+    },
+    "printTime": "~1h 32m",
+    "filamentWeight": "~6 g",
+    "filePath": "/models/cable-clip-comb.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "mini-catchall-tray",
+    "filename": "mini-catchall-tray.stl",
+    "title": "Mini Catch-All Tray",
+    "category": "Desk & Organizers",
+    "description": "Small tray for erasers, clips, and tiny treasures.",
+    "tags": [
+      "tray",
+      "desk",
+      "organizer",
+      "catchall"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 90.0,
+      "depth": 60.0,
+      "height": 12
+    },
+    "printTime": "~4h 19m",
+    "filamentWeight": "~18 g",
+    "filePath": "/models/mini-catchall-tray.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "six-sided-dice",
+    "filename": "six-sided-dice.stl",
+    "title": "6-Sided Dice",
+    "category": "Puzzles & Games",
+    "description": "Classic six-sided die with raised pips for board-game fun.",
+    "tags": [
+      "dice",
+      "game",
+      "puzzle",
+      "pip"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 19.4,
+      "depth": 19.4,
+      "height": 18.7
+    },
+    "printTime": "~28 min",
+    "filamentWeight": "~2 g",
+    "filePath": "/models/six-sided-dice.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "mini-chess-rook",
+    "filename": "mini-chess-rook.stl",
+    "title": "Mini Chess Rook",
+    "category": "Puzzles & Games",
+    "description": "A sturdy mini chess rook tower for beginners' sets.",
+    "tags": [
+      "chess",
+      "rook",
+      "game",
+      "mini"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 28.0,
+      "depth": 28.0,
+      "height": 42.0
+    },
+    "printTime": "~2h 11m",
+    "filamentWeight": "~9 g",
+    "filePath": "/models/mini-chess-rook.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "tic-tac-toe",
+    "filename": "tic-tac-toe.stl",
+    "title": "Tic-Tac-Toe Board & Pieces",
+    "category": "Puzzles & Games",
+    "description": "Travel tic-tac-toe board with X and O pieces on one plate.",
+    "tags": [
+      "tic-tac-toe",
+      "game",
+      "board",
+      "puzzle"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 131.08,
+      "depth": 90.0,
+      "height": 5
+    },
+    "printTime": "~3h 55m",
+    "filamentWeight": "~16 g",
+    "filePath": "/models/tic-tac-toe.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "toy-race-car",
+    "filename": "toy-race-car.stl",
+    "title": "Toy Race Car",
+    "category": "Miniatures & Vehicles",
+    "description": "Chunky little race car ready for tabletop races.",
+    "tags": [
+      "car",
+      "race",
+      "vehicle",
+      "toy"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 53.0,
+      "depth": 40.0,
+      "height": 18
+    },
+    "printTime": "~2h 32m",
+    "filamentWeight": "~10 g",
+    "filePath": "/models/toy-race-car.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "mini-sailboat",
+    "filename": "mini-sailboat.stl",
+    "title": "Mini Sailboat",
+    "category": "Miniatures & Vehicles",
+    "description": "Mini sailboat with mast and sail for bathtub-shelf display.",
+    "tags": [
+      "boat",
+      "sail",
+      "vehicle",
+      "mini"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 64.0,
+      "depth": 20.0,
+      "height": 48
+    },
+    "printTime": "~4h 5m",
+    "filamentWeight": "~17 g",
+    "filePath": "/models/mini-sailboat.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "little-castle-tower",
+    "filename": "little-castle-tower.stl",
+    "title": "Little Castle Tower",
+    "category": "Miniatures & Vehicles",
+    "description": "A tiny castle tower with battlements for imaginative play.",
+    "tags": [
+      "castle",
+      "tower",
+      "miniature",
+      "fort"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 44.0,
+      "depth": 44.0,
+      "height": 58
+    },
+    "printTime": "~7h 29m",
+    "filamentWeight": "~31 g",
+    "filePath": "/models/little-castle-tower.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "iphone-desk-stand",
+    "filename": "iphone-desk-stand.stl",
+    "title": "iPhone Desk Stand",
+    "category": "Clips & Holders",
+    "description": "Simple angled stand that props up an iPhone on a desk.",
+    "tags": [
+      "iphone",
+      "stand",
+      "desk",
+      "holder"
+    ],
+    "filament": "PETG",
+    "dimensions": {
+      "width": 70.0,
+      "depth": 50.0,
+      "height": 55
+    },
+    "printTime": "~12h 50m",
+    "filamentWeight": "~54 g",
+    "filePath": "/models/iphone-desk-stand.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "bag-clip",
+    "filename": "bag-clip.stl",
+    "title": "Bag Clip",
+    "category": "Clips & Holders",
+    "description": "Handy clip to seal snack bags and keep crumbs fresh.",
+    "tags": [
+      "clip",
+      "bag",
+      "kitchen",
+      "holder"
+    ],
+    "filament": "PETG",
+    "dimensions": {
+      "width": 82.0,
+      "depth": 16.0,
+      "height": 12.5
+    },
+    "printTime": "~1h 5m",
+    "filamentWeight": "~5 g",
+    "filePath": "/models/bag-clip.stl",
+    "fileType": "stl",
+    "source": "starter"
+  },
+  {
+    "id": "bookmark-clip",
+    "filename": "bookmark-clip.stl",
+    "title": "Bookmark Clip",
+    "category": "Clips & Holders",
+    "description": "Slim bookmark with a gentle page clip so it stays put.",
+    "tags": [
+      "bookmark",
+      "clip",
+      "reading",
+      "holder"
+    ],
+    "filament": "PLA",
+    "dimensions": {
+      "width": 20.0,
+      "depth": 110.0,
+      "height": 4.5
+    },
+    "printTime": "~39 min",
+    "filamentWeight": "~3 g",
+    "filePath": "/models/bookmark-clip.stl",
+    "fileType": "stl",
+    "source": "starter"
+  }
+]
