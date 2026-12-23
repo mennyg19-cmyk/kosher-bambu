@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { handleOptions, json, methodNotAllowed, setCors } from '../_lib/http'
-import { assertAllowedGlbUrl, MW_UA } from '../_lib/makerworld'
+import { handleOptions, json, methodNotAllowed, setCors } from '../_lib/http.js'
+import { assertAllowedGlbUrl, MW_UA } from '../_lib/makerworld.js'
 
 /**
  * GET /api/makerworld/glb?url=<signed makerworld.bblmw.com .zip url>

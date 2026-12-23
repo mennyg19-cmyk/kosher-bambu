@@ -1,13 +1,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { isBlockedText } from '../_lib/blocklist'
-import { resolveSearchKeyword } from '../_lib/categories'
-import { handleOptions, json, methodNotAllowed, setCors } from '../_lib/http'
+import { isBlockedText } from '../_lib/blocklist.js'
+import { resolveSearchKeyword } from '../_lib/categories.js'
+import { handleOptions, json, methodNotAllowed, setCors } from '../_lib/http.js'
 import {
   MW_SEARCH,
   mwFetch,
   toCleanHit,
   type MwSearchHit,
-} from '../_lib/makerworld'
+} from '../_lib/makerworld.js'
 
 /**
  * GET /api/makerworld/search?keyword=&category=&limit=&offset=

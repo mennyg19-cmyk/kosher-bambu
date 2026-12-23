@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { handleOptions, json, methodNotAllowed, setCors } from '../_lib/http'
-import { cleanDesignPayload, MW_DESIGN, mwFetch } from '../_lib/makerworld'
+import { handleOptions, json, methodNotAllowed, setCors } from '../_lib/http.js'
+import { cleanDesignPayload, MW_DESIGN, mwFetch } from '../_lib/makerworld.js'
 
 /**
  * GET /api/makerworld/design?id=<designId>
