@@ -131,6 +131,7 @@ export function useLibrary() {
     allModels,
     kidVisibleModels,
     keywords,
+    hiddenIds,
     reload,
     setHidden,
     updateModelMeta,
