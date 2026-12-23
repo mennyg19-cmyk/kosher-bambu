@@ -48,7 +48,8 @@ export function makerworldApiPlugin(): Plugin {
           const url = new URL(rawUrl, 'http://localhost')
 
           if (url.pathname === '/api/makerworld/search') {
-            const keywordParam = url.searchParams.get('keyword') ?? ''
+            const keywordParam =
+              url.searchParams.get('keyword') || url.searchParams.get('q') || ''
             const category = url.searchParams.get('category') ?? 'popular'
             const limit = Math.min(
               Math.max(parseInt(url.searchParams.get('limit') ?? '24', 10) || 24, 1),

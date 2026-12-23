@@ -276,7 +276,7 @@ export async function mwFetch(url: string, attempts = 3): Promise<Response> {
         'User-Agent': MW_UA,
         Accept: 'application/json,application/octet-stream,*/*',
         'Accept-Language': 'en-US,en;q=0.9',
-        Referer: 'https://makerworld.com/',
+        Referer: 'https://makerworld.com/en',
         Origin: 'https://makerworld.com',
       },
     })

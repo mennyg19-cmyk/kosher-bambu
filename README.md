@@ -4,7 +4,7 @@ Kid-safe, iPhone-first Progressive Web App for browsing and sharing printable mo
 
 ## Features
 
-- **Live MakerWorld kid-safe catalog** via free Vercel serverless proxies (`/api/makerworld/*`) — real cover photos, likes/prints, Load More pagination
+- **Live MakerWorld kid-safe catalog** via Vercel Edge proxies (`/api/makerworld/*`) plus a **curated real-photo fallback** (~100 A1 mini models with local GLB meshes) when MakerWorld blocks datacenter IPs
 - **Server-side NSFW + keyword filter** (plus Parent Mode custom keywords / hidden model IDs on-device)
 - **15 offline starter binary STL models** with Three.js canvas thumbnails
 - **Model detail**: swipeable photo gallery + interactive 3D (GLB) on a 180×180 mm build plate

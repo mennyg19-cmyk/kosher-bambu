@@ -88,7 +88,10 @@ export async function searchMakerWorld(opts: {
   signal?: AbortSignal
 }): Promise<MwSearchResponse> {
   const params = new URLSearchParams()
-  if (opts.keyword) params.set('keyword', opts.keyword)
+  if (opts.keyword) {
+    params.set('keyword', opts.keyword)
+    params.set('q', opts.keyword)
+  }
   if (opts.category) params.set('category', opts.category)
   params.set('limit', String(opts.limit ?? 24))
   params.set('offset', String(opts.offset ?? 0))

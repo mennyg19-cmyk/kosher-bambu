@@ -10,6 +10,7 @@ import {
   type BrowseCategoryId,
   type MwCatalogHit,
 } from './lib/makerworldClient'
+import { filterCurated, mergeHits } from './lib/curatedMakerworld'
 import { ModelCard } from './components/ModelCard'
 import { ModelDetail } from './components/ModelDetail'
 import { MwModelCard } from './components/MwModelCard'
@@ -38,8 +39,7 @@ export default function App() {
   const [mwOffset, setMwOffset] = useState(0)
   const [mwLoading, setMwLoading] = useState(false)
   const [mwLoadingMore, setMwLoadingMore] = useState(false)
-  const [mwError, setMwError] = useState<string | null>(null)
-  const [mwReloadKey, setMwReloadKey] = useState(0)
+  const [usingCurated, setUsingCurated] = useState(false)
 
   useEffect(() => {
     void db.getPinRecord().then(setPinRecord)
@@ -105,7 +105,6 @@ export default function App() {
       setMwHits([])
       setMwTotal(0)
       setMwOffset(0)
-      setMwError(null)
       setMwLoading(false)
       return
     }
@@ -113,7 +112,13 @@ export default function App() {
     const ac = new AbortController()
     setBlockedSearch(false)
     setMwLoading(true)
-    setMwError(null)
+
+    const curatedPage = filterCurated({
+      category: q ? undefined : category,
+      query: q,
+      keywords: lib.keywords,
+      hiddenIds: lib.hiddenIds,
+    })
 
     void (async () => {
       try {
@@ -130,42 +135,86 @@ export default function App() {
           setMwHits([])
           setMwTotal(0)
           setMwOffset(0)
+          setUsingCurated(false)
           return
         }
-        setMwHits(filterHits(res.hits))
-        setMwTotal(res.total)
+        const live = filterHits(res.hits)
+        const merged = mergeHits(live, curatedPage)
+        setMwHits(merged)
+        setMwTotal(Math.max(res.total, merged.length))
         setMwOffset(res.hits.length)
+        setUsingCurated(false)
       } catch (err) {
         if (ac.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return
-        setMwError('Could not load models. Check your connection and try again.')
-        setMwHits([])
+        // Live MakerWorld blocked/offline — curated catalog with zero error banner
+        const page = curatedPage.slice(0, PAGE_SIZE)
+        setMwHits(page)
+        setMwTotal(curatedPage.length)
+        setMwOffset(page.length)
+        setUsingCurated(true)
       } finally {
         if (!ac.signal.aborted) setMwLoading(false)
       }
     })()
 
     return () => ac.abort()
-  }, [category, debouncedQuery, lib.keywords, filterHits, offlineFiltered.blocked, mwReloadKey])
+  }, [
+    category,
+    debouncedQuery,
+    lib.keywords,
+    lib.hiddenIds,
+    filterHits,
+    offlineFiltered.blocked,
+  ])
 
   const loadMore = useCallback(async () => {
     if (category === 'offline' || mwLoadingMore) return
     setMwLoadingMore(true)
+    const q = debouncedQuery
+    const curatedAll = filterCurated({
+      category: q ? undefined : category,
+      query: q,
+      keywords: lib.keywords,
+      hiddenIds: lib.hiddenIds,
+    })
     try {
+      if (usingCurated) {
+        const next = curatedAll.slice(mwOffset, mwOffset + PAGE_SIZE)
+        setMwHits((prev) => [...prev, ...next])
+        setMwOffset(mwOffset + next.length)
+        setMwTotal(curatedAll.length)
+        return
+      }
       const res = await searchMakerWorld({
-        keyword: debouncedQuery || undefined,
-        category: debouncedQuery ? undefined : category,
+        keyword: q || undefined,
+        category: q ? undefined : category,
         limit: PAGE_SIZE,
         offset: mwOffset,
       })
-      setMwHits((prev) => [...prev, ...filterHits(res.hits)])
-      setMwTotal(res.total)
+      const live = filterHits(res.hits)
+      setMwHits((prev) => mergeHits([...prev, ...live], curatedAll))
+      setMwTotal(Math.max(res.total, curatedAll.length))
       setMwOffset(mwOffset + res.hits.length)
     } catch {
-      setMwError('Could not load more models.')
+      const next = curatedAll.slice(mwHits.length, mwHits.length + PAGE_SIZE)
+      setMwHits((prev) => mergeHits(prev, next))
+      setMwTotal(curatedAll.length)
+      setMwOffset(mwHits.length + next.length)
+      setUsingCurated(true)
     } finally {
       setMwLoadingMore(false)
     }
-  }, [category, debouncedQuery, filterHits, mwLoadingMore, mwOffset])
+  }, [
+    category,
+    debouncedQuery,
+    filterHits,
+    lib.hiddenIds,
+    lib.keywords,
+    mwHits.length,
+    mwLoadingMore,
+    mwOffset,
+    usingCurated,
+  ])
 
   const hideMw = useCallback(
     async (id: number) => {
@@ -256,17 +305,6 @@ export default function App() {
           )
         ) : mwLoading && mwHits.length === 0 ? (
           <p className="py-16 text-center text-sm text-bambu-muted">Loading MakerWorld…</p>
-        ) : mwError && mwHits.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-center">
-            <p className="text-sm text-bambu-muted">{mwError}</p>
-            <button
-              type="button"
-              onClick={() => setMwReloadKey((k) => k + 1)}
-              className="rounded-full bg-bambu-green px-4 py-2 text-sm font-bold text-white"
-            >
-              Retry
-            </button>
-          </div>
         ) : mwHits.length === 0 ? (
           <EmptyState blocked={blockedSearch} />
         ) : (

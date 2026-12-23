@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { MwCatalogHit, MwDesignDetail } from '../lib/makerworldClient'
 import { fetchGlbZip, getMakerWorldDesign, stripHtml } from '../lib/makerworldClient'
-import { glbZipToStl, unzipGlb, slugToStlName } from '../lib/glbToStl'
+import { curatedToDetail, getCuratedModel } from '../lib/curatedMakerworld'
+import { glbBufferToStl, glbZipToStl, unzipGlb, slugToStlName } from '../lib/glbToStl'
 import { shareOrDownloadFile } from '../lib/shareFile'
 import { A1_MINI_BED_MM, FILAMENT_COLORS } from '../types'
 import { MwPhoto } from './MwPhoto'
@@ -38,10 +39,14 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
 
   const color = FILAMENT_COLORS.find((c) => c.id === colorId) ?? FILAMENT_COLORS[0]
 
+  const curated = getCuratedModel(hit.id)
+  const localMesh = curated?.meshPath ?? `/mw-meshes/${hit.id}.glb`
+
   useEffect(() => {
     let alive = true
     setLoading(true)
     setError(null)
+    const fallback = getCuratedModel(hit.id)
     void getMakerWorldDesign(hit.id)
       .then((d) => {
         if (!alive) return
@@ -49,7 +54,12 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
       })
       .catch(() => {
         if (!alive) return
-        setError('This model is not available.')
+        if (fallback) {
+          setDetail(curatedToDetail(fallback))
+          setError(null)
+        } else {
+          setError('This model is not available.')
+        }
       })
       .finally(() => {
         if (alive) setLoading(false)
@@ -81,15 +91,22 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
 
   // Lazy-load GLB when switching to 3D tab (once per design)
   useEffect(() => {
-    if (mediaTab !== '3d' || !detail?.glbZipUrl || glbUrl || glbLoadingRef.current) return
+    if (mediaTab !== '3d' || glbUrl || glbLoadingRef.current) return
     glbLoadingRef.current = true
     let alive = true
     setGlbBusy(true)
     setTip(null)
     void (async () => {
       try {
-        const zipBuf = await fetchGlbZip(detail.glbZipUrl!)
-        const glbBuf = await unzipGlb(zipBuf)
+        let glbBuf: ArrayBuffer | null = null
+        const local = await fetch(localMesh)
+        if (local.ok) {
+          glbBuf = await local.arrayBuffer()
+        } else if (detail?.glbZipUrl) {
+          const zipBuf = await fetchGlbZip(detail.glbZipUrl)
+          glbBuf = await unzipGlb(zipBuf)
+        }
+        if (!glbBuf) throw new Error('No mesh')
         if (!alive) return
         const blob = new Blob([glbBuf], { type: 'model/gltf-binary' })
         setGlbUrl(URL.createObjectURL(blob))
@@ -105,29 +122,37 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
     return () => {
       alive = false
     }
-  }, [mediaTab, detail?.glbZipUrl, glbUrl, hit.id])
+  }, [mediaTab, detail?.glbZipUrl, glbUrl, hit.id, localMesh])
 
   async function handleSend() {
-    if (!detail?.glbZipUrl) {
-      setTip('No printable file available for this model.')
-      return
-    }
     setSendBusy(true)
     setSendProgress('Preparing 3D file for printer…')
     setTip(null)
     try {
       setSendProgress('Downloading model…')
-      const zipBuf = await fetchGlbZip(detail.glbZipUrl)
-      setSendProgress('Converting to STL…')
-      const { stlBlob, dimensions, fitsBed } = await glbZipToStl(zipBuf)
+      let stlBlob: Blob
+      let dimensions: { width: number; depth: number; height: number }
+      let fitsBed: boolean
+      const local = await fetch(localMesh)
+      if (local.ok) {
+        const glbBuf = await local.arrayBuffer()
+        setSendProgress('Converting to STL…')
+        ;({ stlBlob, dimensions, fitsBed } = await glbBufferToStl(glbBuf))
+      } else if (detail?.glbZipUrl) {
+        const zipBuf = await fetchGlbZip(detail.glbZipUrl)
+        setSendProgress('Converting to STL…')
+        ;({ stlBlob, dimensions, fitsBed } = await glbZipToStl(zipBuf))
+      } else {
+        throw new Error('No printable file available for this model.')
+      }
       setDims(dimensions)
-      const fileName = slugToStlName(detail.slug, detail.title)
+      const fileName = slugToStlName(detail?.slug ?? hit.slug, detail?.title ?? hit.title)
       setSendProgress('Opening Share Sheet…')
       const result = await shareOrDownloadFile({
         blob: stlBlob,
         fileName,
-        title: detail.title,
-        text: `Print “${detail.title}” on your Bambu Lab A1 mini`,
+        title: detail?.title ?? hit.title,
+        text: `Print “${detail?.title ?? hit.title}” on your Bambu Lab A1 mini`,
       })
       if (result === 'shared') {
         setTip(
@@ -363,7 +388,7 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg border-t border-bambu-line/60 bg-bambu-bg/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         <button
           type="button"
-          disabled={sendBusy || loading || !!error || !detail?.glbZipUrl}
+          disabled={sendBusy || loading || !!error || (!detail?.glbZipUrl && !curated)}
           onClick={() => void handleSend()}
           className="flex h-14 w-full items-center justify-center rounded-2xl bg-bambu-green text-base font-bold text-white shadow-[0_8px_24px_rgba(0,174,66,0.35)] transition active:scale-[0.98] disabled:opacity-60"
         >

@@ -119,8 +119,7 @@ export function measureScene(scene: THREE.Object3D): {
   return { width, depth, height, fitsBed }
 }
 
-export async function glbZipToStl(zipBuffer: ArrayBuffer): Promise<GlbMeshResult> {
-  const glb = await unzipGlb(zipBuffer)
+export async function glbBufferToStl(glb: ArrayBuffer): Promise<GlbMeshResult> {
   const scene = await loadGlbScene(glb)
   const dims = measureScene(scene)
   const meshes = collectMeshes(scene)
@@ -137,6 +136,11 @@ export async function glbZipToStl(zipBuffer: ArrayBuffer): Promise<GlbMeshResult
   ).slice()
   const stlBlob = new Blob([bytes], { type: 'model/stl' })
   return { stlBlob, dimensions: dims, fitsBed: dims.fitsBed }
+}
+
+export async function glbZipToStl(zipBuffer: ArrayBuffer): Promise<GlbMeshResult> {
+  const glb = await unzipGlb(zipBuffer)
+  return glbBufferToStl(glb)
 }
 
 export function slugToStlName(slug: string, title: string): string {

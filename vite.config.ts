@@ -43,6 +43,18 @@ export default defineConfig({
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
             handler: 'NetworkOnly',
           },
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/mw-meshes/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'mw-meshes',
+              expiration: {
+                maxEntries: 140,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
         ],
       },
       devOptions: {
