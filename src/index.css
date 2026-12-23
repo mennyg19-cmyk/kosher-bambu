@@ -1,0 +1,47 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Nunito', ui-rounded, system-ui, sans-serif;
+  --font-display: 'Fredoka', 'Nunito', ui-rounded, system-ui, sans-serif;
+  --color-bambu-green: #00ae42;
+  --color-bambu-ink: #1a2e24;
+  --color-bambu-muted: #5f7468;
+  --color-bambu-bg: #eef5f0;
+  --color-bambu-line: #c5d6cb;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--color-bambu-ink);
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgba(0, 174, 66, 0.12), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(30, 144, 255, 0.08), transparent 55%),
+      linear-gradient(180deg, #f4faf6 0%, var(--color-bambu-bg) 40%, #e7f0ea 100%);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
+}
+
+@utility scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
