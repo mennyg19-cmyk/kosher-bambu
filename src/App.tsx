@@ -1,46 +1,61 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLibrary } from './hooks/useLibrary'
 import { isBlockedContent } from './lib/keywordFilter'
 import * as db from './lib/db'
 import type { ModelRecord, ParentPinRecord } from './types'
+import {
+  BROWSE_CATEGORIES,
+  mwModelKey,
+  searchMakerWorld,
+  type BrowseCategoryId,
+  type MwCatalogHit,
+} from './lib/makerworldClient'
 import { ModelCard } from './components/ModelCard'
 import { ModelDetail } from './components/ModelDetail'
+import { MwModelCard } from './components/MwModelCard'
+import { MwModelDetail } from './components/MwModelDetail'
 import { ParentPinGate } from './components/ParentPinGate'
 import { ParentMode } from './components/ParentMode'
 
-const CATEGORY_FILTERS = [
-  'All',
-  'Toys & Fidgets',
-  'Desk & Organizers',
-  'Puzzles & Games',
-  'Miniatures & Vehicles',
-  'Clips & Holders',
-  'Custom',
-] as const
+const PAGE_SIZE = 24
 
 export default function App() {
   const lib = useLibrary()
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<(typeof CATEGORY_FILTERS)[number]>('All')
-  const [selected, setSelected] = useState<ModelRecord | null>(null)
+  const [debouncedQuery, setDebouncedQuery] = useState('')
+  const [category, setCategory] = useState<BrowseCategoryId>('popular')
+  const [selectedLocal, setSelectedLocal] = useState<ModelRecord | null>(null)
+  const [selectedMw, setSelectedMw] = useState<MwCatalogHit | null>(null)
   const [pinRecord, setPinRecord] = useState<ParentPinRecord | null>(null)
   const [pinGateOpen, setPinGateOpen] = useState(false)
   const [parentOpen, setParentOpen] = useState(false)
+  /** Stays true after PIN until Parent Mode is locked — enables Hide on live cards. */
+  const [parentUnlocked, setParentUnlocked] = useState(false)
   const [blockedSearch, setBlockedSearch] = useState(false)
+
+  const [mwHits, setMwHits] = useState<MwCatalogHit[]>([])
+  const [mwTotal, setMwTotal] = useState(0)
+  const [mwOffset, setMwOffset] = useState(0)
+  const [mwLoading, setMwLoading] = useState(false)
+  const [mwLoadingMore, setMwLoadingMore] = useState(false)
+  const [mwError, setMwError] = useState<string | null>(null)
+  const [mwReloadKey, setMwReloadKey] = useState(0)
 
   useEffect(() => {
     void db.getPinRecord().then(setPinRecord)
   }, [])
 
-  const filtered = useMemo(() => {
-    const q = query.trim()
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 320)
+    return () => window.clearTimeout(t)
+  }, [query])
+
+  const offlineFiltered = useMemo(() => {
+    const q = debouncedQuery
     if (q && isBlockedContent({ query: q }, lib.keywords)) {
       return { models: [] as ModelRecord[], blocked: true }
     }
     let list = lib.kidVisibleModels
-    if (category !== 'All') {
-      list = list.filter((m) => m.category === category)
-    }
     if (q) {
       const n = q.toLowerCase()
       list = list.filter(
@@ -52,15 +67,132 @@ export default function App() {
       )
     }
     return { models: list, blocked: false }
-  }, [lib.kidVisibleModels, lib.keywords, query, category])
+  }, [lib.kidVisibleModels, lib.keywords, debouncedQuery])
 
+  const filterHits = useCallback(
+    (hits: MwCatalogHit[]) => {
+      const hidden = new Set(lib.hiddenIds)
+      return hits.filter((h) => {
+        if (hidden.has(mwModelKey(h.id))) return false
+        if (
+          isBlockedContent(
+            {
+              title: h.title,
+              tags: h.tags,
+              query: h.creator,
+            },
+            lib.keywords,
+          )
+        ) {
+          return false
+        }
+        return true
+      })
+    },
+    [lib.hiddenIds, lib.keywords],
+  )
+
+  // Initial / category / search load (abort in-flight on change)
   useEffect(() => {
-    setBlockedSearch(filtered.blocked)
-  }, [filtered.blocked])
+    if (category === 'offline') {
+      setBlockedSearch(offlineFiltered.blocked)
+      return
+    }
 
-  if (selected) {
-    return <ModelDetail model={selected} onBack={() => setSelected(null)} />
+    const q = debouncedQuery
+    if (q && isBlockedContent({ query: q }, lib.keywords)) {
+      setBlockedSearch(true)
+      setMwHits([])
+      setMwTotal(0)
+      setMwOffset(0)
+      setMwError(null)
+      setMwLoading(false)
+      return
+    }
+
+    const ac = new AbortController()
+    setBlockedSearch(false)
+    setMwLoading(true)
+    setMwError(null)
+
+    void (async () => {
+      try {
+        const res = await searchMakerWorld({
+          keyword: q || undefined,
+          category: q ? undefined : category,
+          limit: PAGE_SIZE,
+          offset: 0,
+          signal: ac.signal,
+        })
+        if (ac.signal.aborted) return
+        if (res.blockedQuery) {
+          setBlockedSearch(true)
+          setMwHits([])
+          setMwTotal(0)
+          setMwOffset(0)
+          return
+        }
+        setMwHits(filterHits(res.hits))
+        setMwTotal(res.total)
+        setMwOffset(res.hits.length)
+      } catch (err) {
+        if (ac.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return
+        setMwError('Could not load models. Check your connection and try again.')
+        setMwHits([])
+      } finally {
+        if (!ac.signal.aborted) setMwLoading(false)
+      }
+    })()
+
+    return () => ac.abort()
+  }, [category, debouncedQuery, lib.keywords, filterHits, offlineFiltered.blocked, mwReloadKey])
+
+  const loadMore = useCallback(async () => {
+    if (category === 'offline' || mwLoadingMore) return
+    setMwLoadingMore(true)
+    try {
+      const res = await searchMakerWorld({
+        keyword: debouncedQuery || undefined,
+        category: debouncedQuery ? undefined : category,
+        limit: PAGE_SIZE,
+        offset: mwOffset,
+      })
+      setMwHits((prev) => [...prev, ...filterHits(res.hits)])
+      setMwTotal(res.total)
+      setMwOffset(mwOffset + res.hits.length)
+    } catch {
+      setMwError('Could not load more models.')
+    } finally {
+      setMwLoadingMore(false)
+    }
+  }, [category, debouncedQuery, filterHits, mwLoadingMore, mwOffset])
+
+  const hideMw = useCallback(
+    async (id: number) => {
+      await lib.setHidden(mwModelKey(id), true)
+      setMwHits((prev) => prev.filter((h) => h.id !== id))
+      if (selectedMw?.id === id) setSelectedMw(null)
+    },
+    [lib, selectedMw],
+  )
+
+  if (selectedLocal) {
+    return <ModelDetail model={selectedLocal} onBack={() => setSelectedLocal(null)} />
   }
+
+  if (selectedMw) {
+    return (
+      <MwModelDetail
+        hit={selectedMw}
+        onBack={() => setSelectedMw(null)}
+        parentUnlocked={parentUnlocked}
+        onHide={(id) => void hideMw(id)}
+      />
+    )
+  }
+
+  const showOffline = category === 'offline'
+  const hasMore = !showOffline && mwOffset < mwTotal && mwHits.length > 0
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col bg-bambu-bg">
@@ -88,40 +220,79 @@ export default function App() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search models"
+            placeholder="Search kid-safe models"
             className="h-12 w-full rounded-2xl border border-bambu-line/80 bg-white px-4 text-[15px] text-bambu-ink outline-none placeholder:text-bambu-muted/70 focus:border-bambu-green"
           />
         </label>
 
         <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          {CATEGORY_FILTERS.map((c) => (
+          {BROWSE_CATEGORIES.map((c) => (
             <button
-              key={c}
+              key={c.id}
               type="button"
-              onClick={() => setCategory(c)}
+              onClick={() => setCategory(c.id)}
               className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold ${
-                category === c
-                  ? 'bg-bambu-ink text-white'
-                  : 'bg-white text-bambu-muted'
+                category === c.id ? 'bg-bambu-ink text-white' : 'bg-white text-bambu-muted'
               }`}
             >
-              {c}
+              {c.label}
             </button>
           ))}
         </div>
       </header>
 
       <main className="flex-1 px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        {!lib.ready ? (
-          <p className="py-16 text-center text-sm text-bambu-muted">Loading library…</p>
-        ) : filtered.models.length === 0 ? (
+        {showOffline ? (
+          !lib.ready ? (
+            <p className="py-16 text-center text-sm text-bambu-muted">Loading library…</p>
+          ) : offlineFiltered.models.length === 0 ? (
+            <EmptyState blocked={blockedSearch} />
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {offlineFiltered.models.map((m) => (
+                <ModelCard key={m.id} model={m} onOpen={setSelectedLocal} />
+              ))}
+            </div>
+          )
+        ) : mwLoading && mwHits.length === 0 ? (
+          <p className="py-16 text-center text-sm text-bambu-muted">Loading MakerWorld…</p>
+        ) : mwError && mwHits.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 py-16 text-center">
+            <p className="text-sm text-bambu-muted">{mwError}</p>
+            <button
+              type="button"
+              onClick={() => setMwReloadKey((k) => k + 1)}
+              className="rounded-full bg-bambu-green px-4 py-2 text-sm font-bold text-white"
+            >
+              Retry
+            </button>
+          </div>
+        ) : mwHits.length === 0 ? (
           <EmptyState blocked={blockedSearch} />
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            {filtered.models.map((m) => (
-              <ModelCard key={m.id} model={m} onOpen={setSelected} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              {mwHits.map((h) => (
+                <MwModelCard
+                  key={h.id}
+                  hit={h}
+                  onOpen={setSelectedMw}
+                  parentUnlocked={parentUnlocked}
+                  onHide={(hit) => void hideMw(hit.id)}
+                />
+              ))}
+            </div>
+            {hasMore && (
+              <button
+                type="button"
+                disabled={mwLoadingMore}
+                onClick={() => void loadMore()}
+                className="mt-5 flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-bold text-bambu-ink shadow-sm disabled:opacity-60"
+              >
+                {mwLoadingMore ? 'Loading…' : 'Load More'}
+              </button>
+            )}
+          </>
         )}
       </main>
 
@@ -132,6 +303,7 @@ export default function App() {
           onUnlocked={(record) => {
             setPinRecord(record)
             setPinGateOpen(false)
+            setParentUnlocked(true)
             setParentOpen(true)
           }}
         />
@@ -143,6 +315,10 @@ export default function App() {
           keywords={lib.keywords}
           pinRecord={pinRecord}
           onClose={() => setParentOpen(false)}
+          onLock={() => {
+            setParentOpen(false)
+            setParentUnlocked(false)
+          }}
           onPinChanged={setPinRecord}
           setHidden={lib.setHidden}
           updateModelMeta={lib.updateModelMeta}
@@ -150,6 +326,8 @@ export default function App() {
           removeCustomModel={lib.removeCustomModel}
           saveKeywords={lib.saveKeywords}
           resetKeywords={lib.resetKeywords}
+          hiddenMwIds={lib.hiddenIds.filter((id) => id.startsWith('mw-'))}
+          unhideMw={(id) => void lib.setHidden(id, false)}
         />
       )}
     </div>

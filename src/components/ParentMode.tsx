@@ -8,13 +8,14 @@ import { createPinRecord, isValidPinFormat, verifyPin } from '../lib/pin'
 import * as db from '../lib/db'
 import { BedFitBadge } from './BedFitBadge'
 
-type Tab = 'library' | 'upload' | 'keywords' | 'printer' | 'pin'
+type Tab = 'library' | 'upload' | 'keywords' | 'printer' | 'pin' | 'hidden'
 
 interface Props {
   models: ModelRecord[]
   keywords: string[]
   pinRecord: ParentPinRecord
   onClose: () => void
+  onLock: () => void
   onPinChanged: (record: ParentPinRecord) => void
   setHidden: (id: string, hidden: boolean) => Promise<void>
   updateModelMeta: (id: string, patch: Partial<ModelRecord>) => Promise<void>
@@ -22,6 +23,8 @@ interface Props {
   removeCustomModel: (id: string) => Promise<void>
   saveKeywords: (next: string[]) => Promise<void>
   resetKeywords: () => Promise<void>
+  hiddenMwIds: string[]
+  unhideMw: (id: string) => void
 }
 
 export function ParentMode(props: Props) {
@@ -34,7 +37,8 @@ export function ParentMode(props: Props) {
           type="button"
           onClick={props.onClose}
           className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-bambu-ink shadow-sm"
-          aria-label="Lock Parent Mode"
+          aria-label="Done — keep unlocked to hide models"
+          title="Done"
         >
           ✕
         </button>
@@ -42,12 +46,20 @@ export function ParentMode(props: Props) {
           <h1 className="text-lg font-bold text-bambu-ink">Parent Mode</h1>
           <p className="text-xs text-bambu-muted">On-device only · nothing leaves this iPhone</p>
         </div>
+        <button
+          type="button"
+          onClick={props.onLock}
+          className="rounded-full bg-bambu-ink px-3 py-2 text-xs font-bold text-white"
+        >
+          Lock
+        </button>
       </header>
 
       <nav className="flex gap-1 overflow-x-auto border-b border-bambu-line/40 px-3 py-2 scrollbar-none">
         {(
           [
             ['library', 'Library'],
+            ['hidden', 'Hidden MW'],
             ['upload', 'Upload'],
             ['keywords', 'Keywords'],
             ['printer', 'Printer'],
@@ -69,6 +81,7 @@ export function ParentMode(props: Props) {
 
       <div className="flex-1 overflow-y-auto px-4 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         {tab === 'library' && <LibraryTab {...props} />}
+        {tab === 'hidden' && <HiddenMwTab {...props} />}
         {tab === 'upload' && <UploadTab {...props} />}
         {tab === 'keywords' && <KeywordsTab {...props} />}
         {tab === 'printer' && <PrinterGuide />}
@@ -76,6 +89,38 @@ export function ParentMode(props: Props) {
           <ChangePinTab pinRecord={props.pinRecord} onPinChanged={props.onPinChanged} />
         )}
       </div>
+    </div>
+  )
+}
+
+function HiddenMwTab({ hiddenMwIds, unhideMw }: Props) {
+  if (hiddenMwIds.length === 0) {
+    return (
+      <div className="rounded-2xl bg-white px-4 py-8 text-center text-sm text-bambu-muted">
+        No hidden MakerWorld models. While unlocked, tap <strong>Hide</strong> on any live card.
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="mb-1 text-sm text-bambu-muted">
+        Hidden MakerWorld models stay out of the kid catalog on this device.
+      </p>
+      {hiddenMwIds.map((id) => (
+        <div
+          key={id}
+          className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3"
+        >
+          <span className="font-mono text-sm text-bambu-ink">{id}</span>
+          <button
+            type="button"
+            onClick={() => unhideMw(id)}
+            className="rounded-full bg-bambu-green/15 px-3 py-1.5 text-xs font-bold text-bambu-green"
+          >
+            Unhide
+          </button>
+        </div>
+      ))}
     </div>
   )
 }
