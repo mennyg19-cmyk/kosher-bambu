@@ -1,10 +1,12 @@
 import { jsonResponse, optionsResponse } from '../_lib/edgeHttp.js'
-import { cleanDesignPayload, MW_DESIGN, mwFetch } from '../_lib/makerworld.js'
+import { cleanDesignPayload } from '../_lib/makerworld.js'
+import { mwDesignFetch } from '../_lib/proxy.js'
 
 export const config = { runtime: 'edge' }
 
 /**
  * GET /api/makerworld/design?id=<designId>
+ * Uses MAKERWORLD_PROXY_URL when set; on failure returns curatedFallback for client catalog.
  */
 export default async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -17,12 +19,16 @@ export default async function handler(req: Request): Promise<Response> {
       return jsonResponse(400, { error: 'Missing or invalid id' })
     }
 
-    const upstream = await mwFetch(`${MW_DESIGN}/${id}`)
+    const upstream = await mwDesignFetch(id)
     if (upstream.status === 404) {
-      return jsonResponse(404, { error: 'Not found' })
+      return jsonResponse(404, { error: 'Not found', curatedFallback: true })
     }
     if (!upstream.ok) {
-      return jsonResponse(502, { error: 'MakerWorld design failed', status: upstream.status })
+      return jsonResponse(502, {
+        error: 'MakerWorld design failed',
+        status: upstream.status,
+        curatedFallback: true,
+      })
     }
 
     const raw = (await upstream.json()) as Record<string, unknown>
@@ -36,6 +42,6 @@ export default async function handler(req: Request): Promise<Response> {
     })
   } catch (err) {
     console.error('makerworld design error', err)
-    return jsonResponse(500, { error: 'Design proxy error' })
+    return jsonResponse(502, { error: 'Design proxy error', curatedFallback: true })
   }
 }

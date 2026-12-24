@@ -43,6 +43,16 @@ export const KID_SAFE_CATEGORIES: Record<
     keyword: 'sports ball soccer basketball kids',
     description: 'Sports models',
   },
+  edu: {
+    label: 'Educational / STEM',
+    keyword: 'educational stem math science kids school',
+    description: 'Educational and STEM models',
+  },
+  space: {
+    label: 'Space & Robots',
+    keyword: 'space robot rocket astronaut kids toy',
+    description: 'Space and robots',
+  },
 }
 
 export function resolveSearchKeyword(

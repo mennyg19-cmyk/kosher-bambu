@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ModelRecord, ParentPinRecord } from '../types'
 import { CATEGORIES } from '../types'
 import { findBlockedKeyword, isBlockedContent } from '../lib/keywordFilter'
@@ -8,7 +8,7 @@ import { createPinRecord, isValidPinFormat, verifyPin } from '../lib/pin'
 import * as db from '../lib/db'
 import { BedFitBadge } from './BedFitBadge'
 
-type Tab = 'library' | 'upload' | 'keywords' | 'printer' | 'pin' | 'hidden'
+type Tab = 'library' | 'upload' | 'keywords' | 'printer' | 'pin' | 'hidden' | 'sources'
 
 interface Props {
   models: ModelRecord[]
@@ -25,6 +25,7 @@ interface Props {
   resetKeywords: () => Promise<void>
   hiddenMwIds: string[]
   unhideMw: (id: string) => void
+  curatedCount?: number
 }
 
 export function ParentMode(props: Props) {
@@ -59,9 +60,10 @@ export function ParentMode(props: Props) {
         {(
           [
             ['library', 'Library'],
-            ['hidden', 'Hidden MW'],
+            ['hidden', 'Hidden'],
             ['upload', 'Upload'],
             ['keywords', 'Keywords'],
+            ['sources', 'Live Sources'],
             ['printer', 'Printer'],
             ['pin', 'PIN'],
           ] as const
@@ -84,6 +86,7 @@ export function ParentMode(props: Props) {
         {tab === 'hidden' && <HiddenMwTab {...props} />}
         {tab === 'upload' && <UploadTab {...props} />}
         {tab === 'keywords' && <KeywordsTab {...props} />}
+        {tab === 'sources' && <LiveSourcesTab curatedCount={props.curatedCount ?? 0} />}
         {tab === 'printer' && <PrinterGuide />}
         {tab === 'pin' && (
           <ChangePinTab pinRecord={props.pinRecord} onPinChanged={props.onPinChanged} />
@@ -93,18 +96,98 @@ export function ParentMode(props: Props) {
   )
 }
 
+function LiveSourcesTab({ curatedCount }: { curatedCount: number }) {
+  const [status, setStatus] = useState<{
+    thingiverseConfigured?: boolean
+    makerworldProxyConfigured?: boolean
+    thingiverseTokenSet?: boolean
+    makerworldProxyUrlSet?: boolean
+    makerworldProxySecretSet?: boolean
+  } | null>(null)
+
+  useEffect(() => {
+    void fetch('/api/sources/status')
+      .then((r) => r.json())
+      .then((j) => setStatus(j as typeof status))
+      .catch(() => setStatus({}))
+  }, [])
+
+  const tvOn = Boolean(status?.thingiverseConfigured ?? status?.thingiverseTokenSet)
+  const mwProxyOn = Boolean(status?.makerworldProxyConfigured ?? status?.makerworldProxyUrlSet)
+
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="text-base font-bold text-bambu-ink">Live Sources Status</h2>
+      <p className="text-sm text-bambu-muted">
+        These are Vercel environment variables. Kids never see broken tabs — Thingiverse only appears
+        in the catalog when the token is set.
+      </p>
+
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-bold text-bambu-ink">Thingiverse</p>
+          <StatusPill on={tvOn} />
+        </div>
+        <p className="mt-1 text-sm text-bambu-muted">
+          Env: <code className="text-xs">THINGIVERSE_API_TOKEN</code>
+        </p>
+        <p className="mt-2 text-xs leading-relaxed text-bambu-muted">
+          Create a token at thingiverse.com → Apps / Developer, then add it in Vercel → Settings →
+          Environment Variables and redeploy.
+        </p>
+      </div>
+
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-bold text-bambu-ink">Live MakerWorld Proxy</p>
+          <StatusPill on={mwProxyOn} />
+        </div>
+        <p className="mt-1 text-sm text-bambu-muted">
+          Env: <code className="text-xs">MAKERWORLD_PROXY_URL</code>
+          {status?.makerworldProxySecretSet ? ' + PROXY_SECRET' : ''}
+        </p>
+        <p className="mt-2 text-xs leading-relaxed text-bambu-muted">
+          Paste <code className="text-xs">cloudflare-worker/worker.js</code> into a Cloudflare Worker,
+          then set the Worker URL here. If unset or blocked, the app uses the curated offline catalog.
+        </p>
+      </div>
+
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <p className="font-bold text-bambu-ink">Curated MakerWorld catalog</p>
+        <p className="mt-1 text-sm text-bambu-muted">
+          {curatedCount > 0
+            ? `${curatedCount.toLocaleString()} kid-safe A1 mini models loaded from /curated-makerworld.json`
+            : 'Catalog still loading…'}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function StatusPill({ on }: { on: boolean }) {
+  return (
+    <span
+      className={`rounded-full px-3 py-1 text-xs font-bold ${
+        on ? 'bg-bambu-green/15 text-bambu-green' : 'bg-amber-100 text-amber-800'
+      }`}
+    >
+      {on ? 'Active' : 'Not configured'}
+    </span>
+  )
+}
+
 function HiddenMwTab({ hiddenMwIds, unhideMw }: Props) {
   if (hiddenMwIds.length === 0) {
     return (
       <div className="rounded-2xl bg-white px-4 py-8 text-center text-sm text-bambu-muted">
-        No hidden MakerWorld models. While unlocked, tap <strong>Hide</strong> on any live card.
+        No hidden catalog models. While unlocked, tap <strong>Hide</strong> on any live card.
       </div>
     )
   }
   return (
     <div className="flex flex-col gap-2">
       <p className="mb-1 text-sm text-bambu-muted">
-        Hidden MakerWorld models stay out of the kid catalog on this device.
+        Hidden MakerWorld / Thingiverse models stay out of the kid catalog on this device.
       </p>
       {hiddenMwIds.map((id) => (
         <div

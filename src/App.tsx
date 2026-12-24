@@ -5,16 +5,32 @@ import * as db from './lib/db'
 import type { ModelRecord, ParentPinRecord } from './types'
 import {
   BROWSE_CATEGORIES,
+  CATALOG_SOURCES,
   mwModelKey,
   searchMakerWorld,
   type BrowseCategoryId,
+  type CatalogSource,
   type MwCatalogHit,
 } from './lib/makerworldClient'
-import { filterCurated, mergeHits } from './lib/curatedMakerworld'
+import {
+  dedupeHits,
+  filterCurated,
+  loadCuratedCatalog,
+  mergeHits,
+  type CuratedMwModel,
+} from './lib/curatedMakerworld'
+import {
+  searchThingiverse,
+  thingiverseCategoryQuery,
+  tvModelKey,
+  type TvCatalogHit,
+} from './lib/thingiverseClient'
 import { ModelCard } from './components/ModelCard'
 import { ModelDetail } from './components/ModelDetail'
 import { MwModelCard } from './components/MwModelCard'
 import { MwModelDetail } from './components/MwModelDetail'
+import { TvModelCard } from './components/TvModelCard'
+import { TvModelDetail } from './components/TvModelDetail'
 import { ParentPinGate } from './components/ParentPinGate'
 import { ParentMode } from './components/ParentMode'
 
@@ -25,14 +41,19 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [category, setCategory] = useState<BrowseCategoryId>('popular')
+  const [source, setSource] = useState<CatalogSource>('all')
   const [selectedLocal, setSelectedLocal] = useState<ModelRecord | null>(null)
   const [selectedMw, setSelectedMw] = useState<MwCatalogHit | null>(null)
+  const [selectedTv, setSelectedTv] = useState<TvCatalogHit | null>(null)
   const [pinRecord, setPinRecord] = useState<ParentPinRecord | null>(null)
   const [pinGateOpen, setPinGateOpen] = useState(false)
   const [parentOpen, setParentOpen] = useState(false)
   /** Stays true after PIN until Parent Mode is locked — enables Hide on live cards. */
   const [parentUnlocked, setParentUnlocked] = useState(false)
   const [blockedSearch, setBlockedSearch] = useState(false)
+
+  const [curatedReady, setCuratedReady] = useState(false)
+  const [curatedAll, setCuratedAll] = useState<CuratedMwModel[]>([])
 
   const [mwHits, setMwHits] = useState<MwCatalogHit[]>([])
   const [mwTotal, setMwTotal] = useState(0)
@@ -41,8 +62,22 @@ export default function App() {
   const [mwLoadingMore, setMwLoadingMore] = useState(false)
   const [usingCurated, setUsingCurated] = useState(false)
 
+  const [tvHits, setTvHits] = useState<TvCatalogHit[]>([])
+  const [tvTotal, setTvTotal] = useState(0)
+  const [tvPage, setTvPage] = useState(1)
+  const [tvLoading, setTvLoading] = useState(false)
+  const [tvLoadingMore, setTvLoadingMore] = useState(false)
+  const [tvConfigured, setTvConfigured] = useState<boolean | null>(null)
+
   useEffect(() => {
     void db.getPinRecord().then(setPinRecord)
+  }, [])
+
+  useEffect(() => {
+    void loadCuratedCatalog().then((models) => {
+      setCuratedAll(models)
+      setCuratedReady(true)
+    })
   }, [])
 
   useEffect(() => {
@@ -92,10 +127,59 @@ export default function App() {
     [lib.hiddenIds, lib.keywords],
   )
 
-  // Initial / category / search load (abort in-flight on change)
+  const filterTvHits = useCallback(
+    (hits: TvCatalogHit[]) => {
+      const hidden = new Set(lib.hiddenIds)
+      return hits.filter((h) => {
+        if (hidden.has(tvModelKey(h.id))) return false
+        if (
+          isBlockedContent(
+            { title: h.title, tags: h.tags, query: h.creator },
+            lib.keywords,
+          )
+        ) {
+          return false
+        }
+        return true
+      })
+    },
+    [lib.hiddenIds, lib.keywords],
+  )
+
+  const showMakerWorld = source === 'all' || source === 'makerworld'
+  const showThingiverse = source === 'thingiverse' || (source === 'all' && tvConfigured === true)
+  // Kid UI: never show a broken Thingiverse tab — only when configured (or parent exploring "Live" after status known)
+  const showSourceSwitcher = true
+
+  // Probe Thingiverse config once (silent for kids when false)
+  useEffect(() => {
+    const ac = new AbortController()
+    void searchThingiverse({ q: 'fidget', per_page: 1, signal: ac.signal })
+      .then((res) => {
+        if (!ac.signal.aborted) setTvConfigured(Boolean(res.configured))
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) setTvConfigured(false)
+      })
+    return () => ac.abort()
+  }, [])
+
+  // When Thingiverse isn't configured, snap off that source (keep kid UI clean)
+  useEffect(() => {
+    if (tvConfigured === false && source === 'thingiverse') {
+      setSource('makerworld')
+    }
+  }, [tvConfigured, source])
+
+  // MakerWorld / curated load
   useEffect(() => {
     if (category === 'offline') {
       setBlockedSearch(offlineFiltered.blocked)
+      return
+    }
+    if (!showMakerWorld) return
+    if (!curatedReady) {
+      setMwLoading(true)
       return
     }
 
@@ -118,6 +202,7 @@ export default function App() {
       query: q,
       keywords: lib.keywords,
       hiddenIds: lib.hiddenIds,
+      models: curatedAll,
     })
 
     void (async () => {
@@ -138,15 +223,33 @@ export default function App() {
           setUsingCurated(false)
           return
         }
+        if (res.curatedFallback || res.hits.length === 0) {
+          const page = curatedPage.slice(0, PAGE_SIZE)
+          setMwHits(page)
+          setMwTotal(curatedPage.length)
+          setMwOffset(page.length)
+          setUsingCurated(true)
+          return
+        }
         const live = filterHits(res.hits)
-        const merged = mergeHits(live, curatedPage)
-        setMwHits(merged)
-        setMwTotal(Math.max(res.total, merged.length))
+        // Prefer live + curated merge only for "all"/makerworld first page enrichment
+        const merged =
+          source === 'makerworld' ? live : mergeHits(live, curatedPage.slice(0, PAGE_SIZE))
+        // For pagination clarity when using curated catalog primarily:
+        if (live.length === 0) {
+          const page = curatedPage.slice(0, PAGE_SIZE)
+          setMwHits(page)
+          setMwTotal(curatedPage.length)
+          setMwOffset(page.length)
+          setUsingCurated(true)
+          return
+        }
+        setMwHits(dedupeHits(merged))
+        setMwTotal(Math.max(res.total, curatedPage.length))
         setMwOffset(res.hits.length)
         setUsingCurated(false)
       } catch (err) {
         if (ac.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return
-        // Live MakerWorld blocked/offline — curated catalog with zero error banner
         const page = curatedPage.slice(0, PAGE_SIZE)
         setMwHits(page)
         setMwTotal(curatedPage.length)
@@ -165,24 +268,99 @@ export default function App() {
     lib.hiddenIds,
     filterHits,
     offlineFiltered.blocked,
+    curatedReady,
+    curatedAll,
+    showMakerWorld,
+    source,
   ])
 
-  const loadMore = useCallback(async () => {
-    if (category === 'offline' || mwLoadingMore) return
+  // Thingiverse live search
+  useEffect(() => {
+    if (category === 'offline') return
+    if (!showThingiverse || tvConfigured !== true) {
+      if (source !== 'thingiverse') {
+        setTvHits([])
+        setTvTotal(0)
+        setTvPage(1)
+      }
+      return
+    }
+
+    const q = debouncedQuery
+    if (q && isBlockedContent({ query: q }, lib.keywords)) {
+      setBlockedSearch(true)
+      setTvHits([])
+      setTvTotal(0)
+      setTvPage(1)
+      return
+    }
+
+    const ac = new AbortController()
+    setTvLoading(true)
+    void (async () => {
+      try {
+        const res = await searchThingiverse({
+          q: q || undefined,
+          category: q ? undefined : thingiverseCategoryQuery(category),
+          page: 1,
+          per_page: PAGE_SIZE,
+          signal: ac.signal,
+        })
+        if (ac.signal.aborted) return
+        setTvConfigured(Boolean(res.configured))
+        if (!res.configured) {
+          setTvHits([])
+          setTvTotal(0)
+          return
+        }
+        if (res.blockedQuery) {
+          setBlockedSearch(true)
+          setTvHits([])
+          setTvTotal(0)
+          return
+        }
+        setBlockedSearch(false)
+        const hits = filterTvHits(res.hits)
+        setTvHits(hits)
+        setTvTotal(res.total || hits.length)
+        setTvPage(1)
+      } catch {
+        if (!ac.signal.aborted) {
+          setTvHits([])
+          setTvTotal(0)
+        }
+      } finally {
+        if (!ac.signal.aborted) setTvLoading(false)
+      }
+    })()
+    return () => ac.abort()
+  }, [
+    category,
+    debouncedQuery,
+    lib.keywords,
+    showThingiverse,
+    tvConfigured,
+    filterTvHits,
+    source,
+  ])
+
+  const loadMoreMw = useCallback(async () => {
+    if (category === 'offline' || mwLoadingMore || !showMakerWorld) return
     setMwLoadingMore(true)
     const q = debouncedQuery
-    const curatedAll = filterCurated({
+    const curatedFiltered = filterCurated({
       category: q ? undefined : category,
       query: q,
       keywords: lib.keywords,
       hiddenIds: lib.hiddenIds,
+      models: curatedAll,
     })
     try {
       if (usingCurated) {
-        const next = curatedAll.slice(mwOffset, mwOffset + PAGE_SIZE)
-        setMwHits((prev) => [...prev, ...next])
+        const next = curatedFiltered.slice(mwOffset, mwOffset + PAGE_SIZE)
+        setMwHits((prev) => dedupeHits([...prev, ...next]))
         setMwOffset(mwOffset + next.length)
-        setMwTotal(curatedAll.length)
+        setMwTotal(curatedFiltered.length)
         return
       }
       const res = await searchMakerWorld({
@@ -191,14 +369,22 @@ export default function App() {
         limit: PAGE_SIZE,
         offset: mwOffset,
       })
+      if (res.curatedFallback) {
+        const next = curatedFiltered.slice(mwHits.length, mwHits.length + PAGE_SIZE)
+        setMwHits((prev) => mergeHits(prev, next))
+        setMwTotal(curatedFiltered.length)
+        setMwOffset(mwHits.length + next.length)
+        setUsingCurated(true)
+        return
+      }
       const live = filterHits(res.hits)
-      setMwHits((prev) => mergeHits([...prev, ...live], curatedAll))
-      setMwTotal(Math.max(res.total, curatedAll.length))
+      setMwHits((prev) => dedupeHits(mergeHits([...prev, ...live], [])))
+      setMwTotal(Math.max(res.total, curatedFiltered.length))
       setMwOffset(mwOffset + res.hits.length)
     } catch {
-      const next = curatedAll.slice(mwHits.length, mwHits.length + PAGE_SIZE)
+      const next = curatedFiltered.slice(mwHits.length, mwHits.length + PAGE_SIZE)
       setMwHits((prev) => mergeHits(prev, next))
-      setMwTotal(curatedAll.length)
+      setMwTotal(curatedFiltered.length)
       setMwOffset(mwHits.length + next.length)
       setUsingCurated(true)
     } finally {
@@ -214,6 +400,42 @@ export default function App() {
     mwLoadingMore,
     mwOffset,
     usingCurated,
+    curatedAll,
+    showMakerWorld,
+  ])
+
+  const loadMoreTv = useCallback(async () => {
+    if (category === 'offline' || tvLoadingMore || tvConfigured !== true) return
+    setTvLoadingMore(true)
+    const q = debouncedQuery
+    const nextPage = tvPage + 1
+    try {
+      const res = await searchThingiverse({
+        q: q || undefined,
+        category: q ? undefined : thingiverseCategoryQuery(category),
+        page: nextPage,
+        per_page: PAGE_SIZE,
+      })
+      const hits = filterTvHits(res.hits)
+      setTvHits((prev) => {
+        const seen = new Set(prev.map((h) => h.id))
+        return [...prev, ...hits.filter((h) => !seen.has(h.id))]
+      })
+      setTvTotal(res.total || tvTotal)
+      setTvPage(nextPage)
+    } catch {
+      // keep existing
+    } finally {
+      setTvLoadingMore(false)
+    }
+  }, [
+    category,
+    debouncedQuery,
+    filterTvHits,
+    tvConfigured,
+    tvLoadingMore,
+    tvPage,
+    tvTotal,
   ])
 
   const hideMw = useCallback(
@@ -223,6 +445,15 @@ export default function App() {
       if (selectedMw?.id === id) setSelectedMw(null)
     },
     [lib, selectedMw],
+  )
+
+  const hideTv = useCallback(
+    async (id: number) => {
+      await lib.setHidden(tvModelKey(id), true)
+      setTvHits((prev) => prev.filter((h) => h.id !== id))
+      if (selectedTv?.id === id) setSelectedTv(null)
+    },
+    [lib, selectedTv],
   )
 
   if (selectedLocal) {
@@ -240,8 +471,26 @@ export default function App() {
     )
   }
 
+  if (selectedTv) {
+    return (
+      <TvModelDetail
+        hit={selectedTv}
+        onBack={() => setSelectedTv(null)}
+        parentUnlocked={parentUnlocked}
+        onHide={(id) => void hideTv(id)}
+      />
+    )
+  }
+
   const showOffline = category === 'offline'
-  const hasMore = !showOffline && mwOffset < mwTotal && mwHits.length > 0
+  const mwHasMore = !showOffline && showMakerWorld && mwOffset < mwTotal && mwHits.length > 0
+  const tvHasMore =
+    !showOffline && showThingiverse && tvConfigured === true && tvHits.length < tvTotal
+
+  const sourceOptions = CATALOG_SOURCES.filter((s) => {
+    if (s.id === 'thingiverse') return tvConfigured === true || parentUnlocked
+    return true
+  })
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col bg-bambu-bg">
@@ -274,7 +523,25 @@ export default function App() {
           />
         </label>
 
-        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        {showSourceSwitcher && (
+          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {sourceOptions.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSource(s.id)}
+                className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold ${
+                  source === s.id ? 'bg-bambu-green text-white' : 'bg-white text-bambu-muted'
+                }`}
+              >
+                {s.label}
+                {s.id === 'thingiverse' && tvConfigured !== true && parentUnlocked ? ' · off' : ''}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
           {BROWSE_CATEGORIES.map((c) => (
             <button
               key={c.id}
@@ -303,31 +570,80 @@ export default function App() {
               ))}
             </div>
           )
-        ) : mwLoading && mwHits.length === 0 ? (
-          <p className="py-16 text-center text-sm text-bambu-muted">Loading MakerWorld…</p>
-        ) : mwHits.length === 0 ? (
+        ) : source === 'thingiverse' && tvConfigured !== true && parentUnlocked ? (
+          <div className="rounded-2xl bg-white px-4 py-10 text-center text-sm text-bambu-muted">
+            Thingiverse live search is off. Add <code className="text-xs">THINGIVERSE_API_TOKEN</code>{' '}
+            in Vercel (see Parent Mode → Live Sources).
+          </div>
+        ) : source === 'thingiverse' ? (
+          tvLoading && tvHits.length === 0 ? (
+            <p className="py-16 text-center text-sm text-bambu-muted">Loading Thingiverse…</p>
+          ) : tvHits.length === 0 ? (
+            <EmptyState blocked={blockedSearch} />
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                {tvHits.map((h) => (
+                  <TvModelCard
+                    key={`tv-${h.id}`}
+                    hit={h}
+                    onOpen={setSelectedTv}
+                    parentUnlocked={parentUnlocked}
+                    onHide={(hit) => void hideTv(hit.id)}
+                  />
+                ))}
+              </div>
+              {tvHasMore && (
+                <button
+                  type="button"
+                  disabled={tvLoadingMore}
+                  onClick={() => void loadMoreTv()}
+                  className="mt-5 flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-bold text-bambu-ink shadow-sm disabled:opacity-60"
+                >
+                  {tvLoadingMore ? 'Loading…' : 'Load More'}
+                </button>
+              )}
+            </>
+          )
+        ) : (mwLoading || !curatedReady) && mwHits.length === 0 ? (
+          <p className="py-16 text-center text-sm text-bambu-muted">Loading catalog…</p>
+        ) : mwHits.length === 0 && !(source === 'all' && tvHits.length > 0) ? (
           <EmptyState blocked={blockedSearch} />
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3">
               {mwHits.map((h) => (
                 <MwModelCard
-                  key={h.id}
+                  key={`mw-${h.id}`}
                   hit={h}
                   onOpen={setSelectedMw}
                   parentUnlocked={parentUnlocked}
                   onHide={(hit) => void hideMw(hit.id)}
                 />
               ))}
+              {source === 'all' &&
+                tvConfigured === true &&
+                tvHits.map((h) => (
+                  <TvModelCard
+                    key={`tv-${h.id}`}
+                    hit={h}
+                    onOpen={setSelectedTv}
+                    parentUnlocked={parentUnlocked}
+                    onHide={(hit) => void hideTv(hit.id)}
+                  />
+                ))}
             </div>
-            {hasMore && (
+            {(mwHasMore || (source === 'all' && tvHasMore)) && (
               <button
                 type="button"
-                disabled={mwLoadingMore}
-                onClick={() => void loadMore()}
+                disabled={mwLoadingMore || tvLoadingMore}
+                onClick={() => {
+                  if (mwHasMore) void loadMoreMw()
+                  if (source === 'all' && tvHasMore) void loadMoreTv()
+                }}
                 className="mt-5 flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-bold text-bambu-ink shadow-sm disabled:opacity-60"
               >
-                {mwLoadingMore ? 'Loading…' : 'Load More'}
+                {mwLoadingMore || tvLoadingMore ? 'Loading…' : 'Load More'}
               </button>
             )}
           </>
@@ -364,8 +680,9 @@ export default function App() {
           removeCustomModel={lib.removeCustomModel}
           saveKeywords={lib.saveKeywords}
           resetKeywords={lib.resetKeywords}
-          hiddenMwIds={lib.hiddenIds.filter((id) => id.startsWith('mw-'))}
+          hiddenMwIds={lib.hiddenIds.filter((id) => id.startsWith('mw-') || id.startsWith('tv-'))}
           unhideMw={(id) => void lib.setHidden(id, false)}
+          curatedCount={curatedAll.length}
         />
       )}
     </div>

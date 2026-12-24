@@ -40,7 +40,8 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
   const color = FILAMENT_COLORS.find((c) => c.id === colorId) ?? FILAMENT_COLORS[0]
 
   const curated = getCuratedModel(hit.id)
-  const localMesh = curated?.meshPath ?? `/mw-meshes/${hit.id}.glb`
+  /** Only use a local path when the curated catalog explicitly ships a mesh (avoid SPA HTML fallback). */
+  const localMesh = curated?.meshPath || null
 
   useEffect(() => {
     let alive = true
@@ -99,12 +100,19 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
     void (async () => {
       try {
         let glbBuf: ArrayBuffer | null = null
-        const local = await fetch(localMesh)
-        if (local.ok) {
-          glbBuf = await local.arrayBuffer()
-        } else if (detail?.glbZipUrl) {
-          const zipBuf = await fetchGlbZip(detail.glbZipUrl)
-          glbBuf = await unzipGlb(zipBuf)
+        if (localMesh) {
+          const local = await fetch(localMesh)
+          const ct = local.headers.get('content-type') || ''
+          if (local.ok && !ct.includes('text/html')) {
+            glbBuf = await local.arrayBuffer()
+          }
+        }
+        if (!glbBuf) {
+          const zipUrl = detail?.glbZipUrl || curated?.glbZipUrl
+          if (zipUrl) {
+            const zipBuf = await fetchGlbZip(zipUrl)
+            glbBuf = await unzipGlb(zipBuf)
+          }
         }
         if (!glbBuf) throw new Error('No mesh')
         if (!alive) return
@@ -122,7 +130,7 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
     return () => {
       alive = false
     }
-  }, [mediaTab, detail?.glbZipUrl, glbUrl, hit.id, localMesh])
+  }, [mediaTab, detail?.glbZipUrl, curated?.glbZipUrl, glbUrl, hit.id, localMesh])
 
   async function handleSend() {
     setSendBusy(true)
@@ -130,21 +138,24 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
     setTip(null)
     try {
       setSendProgress('Downloading model…')
-      let stlBlob: Blob
-      let dimensions: { width: number; depth: number; height: number }
-      let fitsBed: boolean
-      const local = await fetch(localMesh)
-      if (local.ok) {
-        const glbBuf = await local.arrayBuffer()
-        setSendProgress('Converting to STL…')
-        ;({ stlBlob, dimensions, fitsBed } = await glbBufferToStl(glbBuf))
-      } else if (detail?.glbZipUrl) {
-        const zipBuf = await fetchGlbZip(detail.glbZipUrl)
-        setSendProgress('Converting to STL…')
-        ;({ stlBlob, dimensions, fitsBed } = await glbZipToStl(zipBuf))
-      } else {
-        throw new Error('No printable file available for this model.')
+      let resultMesh: Awaited<ReturnType<typeof glbBufferToStl>> | null = null
+      if (localMesh) {
+        const local = await fetch(localMesh)
+        const ct = local.headers.get('content-type') || ''
+        if (local.ok && !ct.includes('text/html')) {
+          const glbBuf = await local.arrayBuffer()
+          setSendProgress('Converting to STL…')
+          resultMesh = await glbBufferToStl(glbBuf)
+        }
       }
+      if (!resultMesh) {
+        const zipUrl = detail?.glbZipUrl || curated?.glbZipUrl
+        if (!zipUrl) throw new Error('No printable file available for this model.')
+        const zipBuf = await fetchGlbZip(zipUrl)
+        setSendProgress('Converting to STL…')
+        resultMesh = await glbZipToStl(zipBuf)
+      }
+      const { stlBlob, dimensions, fitsBed } = resultMesh
       setDims(dimensions)
       const fileName = slugToStlName(detail?.slug ?? hit.slug, detail?.title ?? hit.title)
       setSendProgress('Opening Share Sheet…')
@@ -271,7 +282,9 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
               </div>
             ) : glbBusy || !glbUrl ? (
               <div className="flex h-[52vh] min-h-[280px] items-center justify-center rounded-3xl bg-[#f3f7f4] text-sm text-bambu-muted">
-                {detail?.glbZipUrl ? 'Loading 3D preview…' : '3D preview not available'}
+                {detail?.glbZipUrl || curated?.glbZipUrl || curated?.meshPath
+                  ? 'Loading 3D preview…'
+                  : '3D preview not available'}
               </div>
             ) : (
               <Suspense
@@ -357,9 +370,9 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-bambu-muted">Colors</span>
                 <div className="flex gap-1.5">
-                  {a1.filamentColors.map((hex) => (
+                  {a1.filamentColors.map((hex, i) => (
                     <span
-                      key={hex}
+                      key={`${hex}-${i}`}
                       className="h-5 w-5 rounded-full border border-black/10"
                       style={{ background: hex }}
                       title={hex}
@@ -388,7 +401,12 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg border-t border-bambu-line/60 bg-bambu-bg/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         <button
           type="button"
-          disabled={sendBusy || loading || !!error || (!detail?.glbZipUrl && !curated)}
+          disabled={
+            sendBusy ||
+            loading ||
+            !!error ||
+            !(detail?.glbZipUrl || curated?.glbZipUrl || curated?.meshPath)
+          }
           onClick={() => void handleSend()}
           className="flex h-14 w-full items-center justify-center rounded-2xl bg-bambu-green text-base font-bold text-white shadow-[0_8px_24px_rgba(0,174,66,0.35)] transition active:scale-[0.98] disabled:opacity-60"
         >

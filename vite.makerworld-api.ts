@@ -1,5 +1,5 @@
 /**
- * Vite dev middleware that mirrors /api/makerworld/* Vercel functions locally.
+ * Vite dev middleware that mirrors /api/makerworld/*, /api/thingiverse/*, /api/sources/* locally.
  */
 import type { Plugin } from 'vite'
 import { isBlockedText } from './api/_lib/blocklist'
@@ -7,13 +7,20 @@ import { resolveSearchKeyword } from './api/_lib/categories'
 import {
   assertAllowedGlbUrl,
   cleanDesignPayload,
-  MW_DESIGN,
-  MW_SEARCH,
   MW_UA,
-  mwFetch,
   toCleanHit,
   type MwSearchHit,
 } from './api/_lib/makerworld'
+import { mwDesignFetch, mwSearchFetch, liveSourcesStatus } from './api/_lib/proxy'
+import {
+  assertAllowedTvDownloadUrl,
+  contentTypeForFilename,
+  getThingiverseToken,
+  toCleanTvHit,
+  tvAuthHeaders,
+  TV_API,
+  type TvSearchHit,
+} from './api/_lib/thingiverse'
 
 function sendJson(res: import('http').ServerResponse, status: number, body: unknown) {
   res.statusCode = status
@@ -29,7 +36,7 @@ export function makerworldApiPlugin(): Plugin {
       server.middlewares.use(async (req, res, next) => {
         try {
           const rawUrl = req.url ?? ''
-          if (!rawUrl.startsWith('/api/makerworld/')) return next()
+          if (!rawUrl.startsWith('/api/')) return next()
 
           if (req.method === 'OPTIONS') {
             res.statusCode = 204
@@ -46,6 +53,16 @@ export function makerworldApiPlugin(): Plugin {
           }
 
           const url = new URL(rawUrl, 'http://localhost')
+
+          if (url.pathname === '/api/sources/status') {
+            sendJson(res, 200, {
+              ...liveSourcesStatus(),
+              makerworldProxyUrlSet: Boolean((process.env.MAKERWORLD_PROXY_URL || '').trim()),
+              makerworldProxySecretSet: Boolean((process.env.MAKERWORLD_PROXY_SECRET || '').trim()),
+              thingiverseTokenSet: Boolean((process.env.THINGIVERSE_API_TOKEN || '').trim()),
+            })
+            return
+          }
 
           if (url.pathname === '/api/makerworld/search') {
             const keywordParam =
@@ -69,14 +86,18 @@ export function makerworldApiPlugin(): Plugin {
             }
 
             const fetchLimit = Math.min(limit * 2, 48)
-            const mw = new URL(MW_SEARCH)
-            mw.searchParams.set('keyword', keyword)
-            mw.searchParams.set('limit', String(fetchLimit))
-            mw.searchParams.set('offset', String(offset))
-
-            const upstream = await mwFetch(mw.toString())
+            const upstream = await mwSearchFetch(keyword, fetchLimit, offset)
             if (!upstream.ok) {
-              sendJson(res, 502, { error: 'MakerWorld search failed', status: upstream.status })
+              sendJson(res, 200, {
+                total: 0,
+                hits: [],
+                offset,
+                limit,
+                keyword,
+                category,
+                curatedFallback: true,
+                upstreamStatus: upstream.status,
+              })
               return
             }
             const data = (await upstream.json()) as { total?: number; hits?: MwSearchHit[] }
@@ -101,13 +122,17 @@ export function makerworldApiPlugin(): Plugin {
               sendJson(res, 400, { error: 'Missing or invalid id' })
               return
             }
-            const upstream = await mwFetch(`${MW_DESIGN}/${id}`)
+            const upstream = await mwDesignFetch(id)
             if (upstream.status === 404) {
-              sendJson(res, 404, { error: 'Not found' })
+              sendJson(res, 404, { error: 'Not found', curatedFallback: true })
               return
             }
             if (!upstream.ok) {
-              sendJson(res, 502, { error: 'MakerWorld design failed', status: upstream.status })
+              sendJson(res, 502, {
+                error: 'MakerWorld design failed',
+                status: upstream.status,
+                curatedFallback: true,
+              })
               return
             }
             const raw = (await upstream.json()) as Record<string, unknown>
@@ -158,9 +183,240 @@ export function makerworldApiPlugin(): Plugin {
             return
           }
 
-          sendJson(res, 404, { error: 'Not found' })
+          if (url.pathname === '/api/thingiverse/search') {
+            const token = getThingiverseToken()
+            if (!token) {
+              sendJson(res, 200, { configured: false, hits: [], total: 0 })
+              return
+            }
+            const q = (url.searchParams.get('q') || url.searchParams.get('keyword') || '').trim()
+            const category = (url.searchParams.get('category') || '').trim()
+            const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1)
+            const perPage = Math.min(
+              Math.max(parseInt(url.searchParams.get('per_page') || '24', 10) || 24, 1),
+              40,
+            )
+            const term = q || category || 'kids toy'
+            if (isBlockedText({ query: [q, category, term].filter(Boolean).join(' ') })) {
+              sendJson(res, 200, { configured: true, blockedQuery: true, hits: [], total: 0 })
+              return
+            }
+            const upstreamUrl = new URL(`${TV_API}/search/${encodeURIComponent(term)}`)
+            upstreamUrl.searchParams.set('type', 'things')
+            upstreamUrl.searchParams.set('page', String(page))
+            upstreamUrl.searchParams.set('per_page', String(Math.min(perPage * 2, 48)))
+            const upstream = await fetch(upstreamUrl.toString(), { headers: tvAuthHeaders(token) })
+            if (!upstream.ok) {
+              sendJson(res, 200, {
+                configured: true,
+                hits: [],
+                total: 0,
+                upstreamStatus: upstream.status,
+              })
+              return
+            }
+            const data = (await upstream.json()) as {
+              total?: number
+              hits?: TvSearchHit[]
+              things?: TvSearchHit[]
+            }
+            const raw = Array.isArray(data.hits)
+              ? data.hits
+              : Array.isArray(data.things)
+                ? data.things
+                : Array.isArray(data)
+                  ? (data as unknown as TvSearchHit[])
+                  : []
+            const hits = raw
+              .map(toCleanTvHit)
+              .filter((h): h is NonNullable<typeof h> => h !== null)
+              .slice(0, perPage)
+            sendJson(res, 200, {
+              configured: true,
+              total: data.total ?? hits.length,
+              hits,
+              page,
+              per_page: perPage,
+            })
+            return
+          }
+
+          if (url.pathname === '/api/thingiverse/thing') {
+            const token = getThingiverseToken()
+            if (!token) {
+              sendJson(res, 200, { configured: false })
+              return
+            }
+            const id = parseInt(url.searchParams.get('id') || '', 10)
+            if (!Number.isFinite(id) || id <= 0) {
+              sendJson(res, 400, { error: 'Missing or invalid id', configured: true })
+              return
+            }
+            const [thingRes, filesRes, imagesRes] = await Promise.all([
+              fetch(`${TV_API}/things/${id}`, { headers: tvAuthHeaders(token) }),
+              fetch(`${TV_API}/things/${id}/files`, { headers: tvAuthHeaders(token) }),
+              fetch(`${TV_API}/things/${id}/images`, { headers: tvAuthHeaders(token) }),
+            ])
+            if (thingRes.status === 404) {
+              sendJson(res, 404, { error: 'Not found', configured: true })
+              return
+            }
+            if (!thingRes.ok) {
+              sendJson(res, 200, { configured: true, error: 'Thingiverse thing failed' })
+              return
+            }
+            const thing = (await thingRes.json()) as Record<string, unknown>
+            if (thing.is_nsfw === true) {
+              sendJson(res, 404, { error: 'Not available', configured: true })
+              return
+            }
+            const title = String(thing.name ?? '')
+            const description = String(thing.description ?? '')
+            const creator = String((thing.creator as { name?: string } | undefined)?.name ?? '')
+            const tagsRaw = Array.isArray(thing.tags) ? thing.tags : []
+            const tags = tagsRaw
+              .map((t) => {
+                if (typeof t === 'string') return t
+                const o = t as { name?: string; tag?: string }
+                return String(o?.name || o?.tag || '')
+              })
+              .filter(Boolean)
+            if (isBlockedText({ title, summary: description, tags, creator })) {
+              sendJson(res, 404, { error: 'Not available', configured: true })
+              return
+            }
+            const photos: string[] = []
+            const thumb = String(thing.thumbnail ?? '')
+            if (thumb) photos.push(thumb)
+            if (imagesRes.ok) {
+              const images = (await imagesRes.json()) as Array<{
+                url?: string
+                sizes?: Array<{ url?: string; type?: string }>
+              }>
+              for (const img of images || []) {
+                const display =
+                  img.sizes?.find((s) => s.type === 'display')?.url ||
+                  img.sizes?.find((s) => s.type === 'large')?.url ||
+                  img.url ||
+                  ''
+                if (display && !photos.includes(display)) photos.push(display)
+              }
+            }
+            const files: Array<{
+              id: number
+              name: string
+              size: number
+              downloadUrl: string
+              kind: 'stl' | '3mf' | 'other'
+            }> = []
+            if (filesRes.ok) {
+              const rawFiles = (await filesRes.json()) as Array<{
+                id?: number
+                name?: string
+                size?: number
+                download_url?: string
+                public_url?: string
+                soft_deleted?: boolean
+              }>
+              for (const f of rawFiles || []) {
+                if (f.soft_deleted) continue
+                const name = String(f.name || '')
+                const lower = name.toLowerCase()
+                const kind: 'stl' | '3mf' | 'other' = lower.endsWith('.stl')
+                  ? 'stl'
+                  : lower.endsWith('.3mf')
+                    ? '3mf'
+                    : 'other'
+                if (kind === 'other') continue
+                const downloadUrl = String(f.public_url || f.download_url || '')
+                if (!downloadUrl) continue
+                files.push({
+                  id: Number(f.id) || 0,
+                  name,
+                  size: Number(f.size) || 0,
+                  downloadUrl,
+                  kind,
+                })
+              }
+            }
+            files.sort((a, b) => {
+              if (a.kind === b.kind) return a.name.localeCompare(b.name)
+              if (a.kind === 'stl') return -1
+              if (b.kind === 'stl') return 1
+              return 0
+            })
+            sendJson(res, 200, {
+              configured: true,
+              id,
+              title,
+              summary: description,
+              creator,
+              cover: photos[0] || thumb,
+              photos: photos.slice(0, 16),
+              likeCount: Number(thing.like_count ?? 0) || 0,
+              tags,
+              files,
+              source: 'thingiverse',
+            })
+            return
+          }
+
+          if (url.pathname === '/api/thingiverse/download') {
+            const token = getThingiverseToken()
+            if (!token) {
+              sendJson(res, 200, { configured: false, error: 'Thingiverse not configured' })
+              return
+            }
+            const urlParam = url.searchParams.get('url') || ''
+            const filenameParam = (url.searchParams.get('filename') || 'model.stl').replace(
+              /[^\w.\-()+ ]+/g,
+              '_',
+            )
+            if (!urlParam) {
+              sendJson(res, 400, { error: 'Missing url', configured: true })
+              return
+            }
+            let target: URL
+            try {
+              target = assertAllowedTvDownloadUrl(urlParam)
+            } catch {
+              sendJson(res, 400, { error: 'URL host not allowed', configured: true })
+              return
+            }
+            const upstream = await fetch(target.toString(), {
+              headers: { ...tvAuthHeaders(token), Accept: 'application/octet-stream,*/*' },
+              redirect: 'follow',
+            })
+            if (!upstream.ok) {
+              sendJson(res, 502, {
+                error: 'Download failed',
+                status: upstream.status,
+                configured: true,
+              })
+              return
+            }
+            try {
+              assertAllowedTvDownloadUrl(upstream.url)
+            } catch {
+              sendJson(res, 400, { error: 'Redirect host not allowed', configured: true })
+              return
+            }
+            const buf = Buffer.from(await upstream.arrayBuffer())
+            res.statusCode = 200
+            res.setHeader('Content-Type', contentTypeForFilename(filenameParam))
+            res.setHeader('Content-Disposition', `attachment; filename="${filenameParam}"`)
+            res.setHeader('Access-Control-Allow-Origin', '*')
+            res.end(buf)
+            return
+          }
+
+          if (rawUrl.startsWith('/api/')) {
+            sendJson(res, 404, { error: 'Not found' })
+            return
+          }
+          return next()
         } catch (err) {
-          console.error('[makerworld-api]', err)
+          console.error('[api-dev]', err)
           sendJson(res, 500, { error: 'Proxy error' })
         }
       })
