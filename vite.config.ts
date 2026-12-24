@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -8,6 +9,21 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    // 404 missing /mw-meshes/*.glb instead of SPA index.html (prevents false-positive mesh loads)
+    {
+      name: 'mw-meshes-no-spa-fallback',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const url = req.url?.split('?')[0] ?? ''
+          if (!url.startsWith('/mw-meshes/') || !url.endsWith('.glb')) return next()
+          const fsPath = `${server.config.root}/public${url}`
+          if (existsSync(fsPath)) return next()
+          res.statusCode = 404
+          res.setHeader('Content-Type', 'text/plain')
+          res.end('Not found')
+        })
+      },
+    },
     makerworldApiPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -20,10 +36,25 @@ export default defineConfig({
       ],
       manifest: false, // use public/manifest.webmanifest
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,json,webmanifest,stl,3mf}'],
+        // Do not precache the 1k+ curated catalog JSON (fetched/runtime-cached instead)
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest,stl,3mf}'],
+        globIgnores: ['**/curated-makerworld.json', '**/mw-meshes/**'],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/api\//],
         // Cache starter STL models for offline Home Screen use
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname === '/curated-makerworld.json',
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'curated-catalog',
+              expiration: {
+                maxEntries: 2,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/models/'),
             handler: 'CacheFirst',
@@ -39,7 +70,7 @@ export default defineConfig({
             },
           },
           {
-            // Never cache MakerWorld proxy responses in the SW
+            // Never cache MakerWorld / Thingiverse proxy responses in the SW
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
             handler: 'NetworkOnly',
           },
@@ -49,7 +80,7 @@ export default defineConfig({
             options: {
               cacheName: 'mw-meshes',
               expiration: {
-                maxEntries: 140,
+                maxEntries: 120,
                 maxAgeSeconds: 60 * 60 * 24 * 365,
               },
               cacheableResponse: { statuses: [0, 200] },

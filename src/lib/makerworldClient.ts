@@ -18,6 +18,7 @@ export interface MwSearchResponse {
   keyword: string
   category: string
   blockedQuery?: boolean
+  curatedFallback?: boolean
 }
 
 export interface MwDesignDetail {
@@ -52,8 +53,18 @@ export const BROWSE_CATEGORIES = [
   { id: 'desk', label: 'Desk & Organizers' },
   { id: 'clips', label: 'Clips & Holders' },
   { id: 'sports', label: 'Sports' },
+  { id: 'edu', label: 'Educational / STEM' },
+  { id: 'space', label: 'Space & Robots' },
   { id: 'offline', label: 'Offline Starter Pack' },
 ] as const
+
+export type CatalogSource = 'all' | 'makerworld' | 'thingiverse'
+
+export const CATALOG_SOURCES: { id: CatalogSource; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'makerworld', label: 'MakerWorld' },
+  { id: 'thingiverse', label: 'Thingiverse (Live)' },
+]
 
 export type BrowseCategoryId = (typeof BROWSE_CATEGORIES)[number]['id']
 

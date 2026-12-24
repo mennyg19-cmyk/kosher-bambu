@@ -1,23 +1,26 @@
 # Kosher Bambu
 
-Kid-safe, iPhone-first Progressive Web App for browsing and sharing printable models to a **Bambu Lab A1 mini** (180×180×180 mm). Looks like a kid-safe Bambu Handy: live **MakerWorld** photos (filtered), offline starter STLs, and 1-tap **Send to Printer**.
+Kid-safe, iPhone-first Progressive Web App for browsing and sharing printable models to a **Bambu Lab A1 mini** (180×180×180 mm). Looks like a kid-safe Bambu Handy: live **MakerWorld** photos (filtered), optional live **Thingiverse** search, a **1,000+ curated** A1 mini catalog, and 1-tap **Send to Printer**.
 
 ## Features
 
-- **Live MakerWorld kid-safe catalog** via Vercel Edge proxies (`/api/makerworld/*`) plus a **curated real-photo fallback** (~100 A1 mini models with local GLB meshes) when MakerWorld blocks datacenter IPs
+- **1,000+ curated MakerWorld models** in `public/curated-makerworld.json` (fetched at runtime — not inlined in the JS bundle), with ~80 top popular `.glb` meshes in `public/mw-meshes/` and remote `makerworld.bblmw.com` GLB zips for the rest
+- **Live MakerWorld** via Vercel Edge proxies (`/api/makerworld/*`), optional **Cloudflare Worker** (`MAKERWORLD_PROXY_URL`) when datacenter IPs are blocked
+- **Live Thingiverse** (optional) via `/api/thingiverse/*` when `THINGIVERSE_API_TOKEN` is set — kid UI stays clean if unset
 - **Server-side NSFW + keyword filter** (plus Parent Mode custom keywords / hidden model IDs on-device)
 - **15 offline starter binary STL models** with Three.js canvas thumbnails
-- **Model detail**: swipeable photo gallery + interactive 3D (GLB) on a 180×180 mm build plate
-- **Send to Printer**: download MakerWorld GLB zip → convert to binary `.stl` in-browser → iOS Share Sheet (Companion / BamBuddy)
-- **Parent Mode**: PIN (salted SHA-256), uploads, keyword edits, hide MakerWorld IDs, A1 mini LAN guide — all **IndexedDB**, zero database
-- **PWA** with offline caching of the app shell and starter models
+- **Model detail**: swipeable photo gallery + interactive 3D on a 180×180 mm build plate
+- **Send to Printer**: MakerWorld GLB → binary `.stl`, or Thingiverse direct `.stl` → iOS Share Sheet (Companion / BamBuddy)
+- **Parent Mode**: PIN, uploads, keywords, hidden IDs, **Live Sources Status**, A1 mini LAN guide — all **IndexedDB**
+- **PWA** with offline caching of the app shell, curated catalog, and starter models
 
 ## Tech
 
 - Vite + React + TypeScript + Tailwind CSS
-- Vercel Serverless Functions under `api/` (Hobby-friendly)
+- Vercel Serverless/Edge Functions under `api/` (Hobby-friendly)
 - Three.js (`STLLoader`, `GLTFLoader`, `STLExporter`, `OrbitControls`)
 - IndexedDB via `idb` · `jszip` for MakerWorld GLB packages
+- Optional Cloudflare Worker: `cloudflare-worker/worker.js` (copy-paste)
 
 ## Develop
 
@@ -25,22 +28,37 @@ Kid-safe, iPhone-first Progressive Web App for browsing and sharing printable mo
 npm install
 npm run generate:stls   # regenerate public/models/*.stl + catalog metadata
 npm run verify:stls     # validate binary STLs + bed fit
-npm run dev             # Vite + local /api/makerworld middleware
+npm run curate:makerworld  # refresh public/curated-makerworld.json (needs MakerWorld API access)
+npm run dev             # Vite + local /api/* middleware
 npm run build
 ```
 
-Local MakerWorld proxies are provided by `vite.makerworld-api.ts` (same safety rules as production).
+Local API proxies are provided by `vite.makerworld-api.ts` (same safety rules as production).
 
 ## API routes
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/makerworld/search` | Proxied search + kid-safe filter (`keyword`, `category`, `limit`, `offset`) |
+| `GET /api/makerworld/search` | Proxied search + kid-safe filter (`keyword`, `category`, `limit`, `offset`); uses Worker when `MAKERWORLD_PROXY_URL` is set; `curatedFallback` on upstream failure |
 | `GET /api/makerworld/design?id=` | Design detail, A1 mini profile, signed GLB zip URL |
 | `GET /api/makerworld/glb?url=` | GLB `.zip` bytes — **only** `makerworld.bblmw.com` |
+| `GET /api/thingiverse/search` | Live Thingiverse search (`q`, `category`, `sort`, `page`, `per_page`) |
+| `GET /api/thingiverse/thing?id=` | Thing details, gallery, printable `.stl`/`.3mf` list |
+| `GET /api/thingiverse/download?url=&filename=` | Stream STL/3MF — **only** `cdn.thingiverse.com` / `api.thingiverse.com` |
+| `GET /api/sources/status` | Parent Mode indicators (no secrets) |
+
+## Environment variables (Vercel)
+
+| Name | Required | Purpose |
+| --- | --- | --- |
+| `THINGIVERSE_API_TOKEN` | No | Enables live Thingiverse search/download |
+| `MAKERWORLD_PROXY_URL` | No | Cloudflare Worker base URL for MakerWorld |
+| `MAKERWORLD_PROXY_SECRET` | No | Sent as `X-Proxy-Secret` when the Worker requires it |
 
 ## Deploy
 
-Connect the GitHub repo to Vercel. Framework: Vite. Output: `dist/`. The `api/` folder deploys as Serverless Functions automatically. No environment variables required.
+Connect the GitHub repo to Vercel. Framework: Vite. Output: `dist/`. The `api/` folder deploys as Serverless/Edge Functions automatically.
 
 Do **not** publish via Grok Build — merge to `main` and let Vercel auto-deploy.
+
+See `cloudflare-worker/README.md` for the iPhone copy-paste Worker setup.

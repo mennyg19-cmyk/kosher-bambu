@@ -1,9 +1,16 @@
 {
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|mw-meshes/|models/|curated-makerworld\\.json|draco/).*)", "destination": "/index.html" }
   ],
   "headers": [
+    {
+      "source": "/curated-makerworld.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
     {
       "source": "/models/(.*).stl",
       "headers": [

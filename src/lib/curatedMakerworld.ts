@@ -1,4 +1,3 @@
-import curatedFile from '../data/curated-makerworld.json'
 import { isBlockedContent } from './keywordFilter'
 import type { MwCatalogHit, MwDesignDetail } from './makerworldClient'
 import { mwModelKey } from './makerworldClient'
@@ -10,17 +9,52 @@ export interface CuratedMwModel extends MwCatalogHit {
   categories: string[]
   a1MiniCompatible: boolean
   a1Mini: MwDesignDetail['a1Mini']
-  meshPath: string
+  /** Local fallback mesh under /mw-meshes/ for top popular models */
+  meshPath?: string | null
+  /** Remote makerworld.bblmw.com GLB zip (proxied via /api/makerworld/glb) */
+  glbZipUrl?: string | null
 }
 
-const curated = curatedFile as { models: CuratedMwModel[] }
+type CuratedFile = {
+  generatedAt?: string
+  count?: number
+  models: CuratedMwModel[]
+}
+
+let cache: CuratedMwModel[] | null = null
+let loadPromise: Promise<CuratedMwModel[]> | null = null
+
+export async function loadCuratedCatalog(): Promise<CuratedMwModel[]> {
+  if (cache) return cache
+  if (loadPromise) return loadPromise
+  loadPromise = (async () => {
+    try {
+      const res = await fetch('/curated-makerworld.json', { cache: 'force-cache' })
+      if (!res.ok) throw new Error(`curated catalog ${res.status}`)
+      const data = (await res.json()) as CuratedFile
+      cache = Array.isArray(data.models) ? data.models : []
+      return cache
+    } catch (err) {
+      console.warn('Failed to load curated MakerWorld catalog', err)
+      cache = []
+      return cache
+    } finally {
+      loadPromise = null
+    }
+  })()
+  return loadPromise
+}
+
+export function curatedModelsSync(): CuratedMwModel[] {
+  return cache ?? []
+}
 
 export function curatedModels(): CuratedMwModel[] {
-  return curated.models ?? []
+  return curatedModelsSync()
 }
 
 export function getCuratedModel(id: number): CuratedMwModel | undefined {
-  return curatedModels().find((m) => m.id === id)
+  return curatedModelsSync().find((m) => m.id === id)
 }
 
 export function curatedToDetail(model: CuratedMwModel): MwDesignDetail {
@@ -37,7 +71,7 @@ export function curatedToDetail(model: CuratedMwModel): MwDesignDetail {
     tags: model.tags,
     a1MiniCompatible: model.a1MiniCompatible,
     a1Mini: model.a1Mini,
-    glbZipUrl: null,
+    glbZipUrl: model.glbZipUrl ?? null,
   }
 }
 
@@ -46,12 +80,14 @@ export function filterCurated(opts: {
   query?: string
   keywords: string[]
   hiddenIds: string[]
+  models?: CuratedMwModel[]
 }): CuratedMwModel[] {
   const hidden = new Set(opts.hiddenIds)
   const q = (opts.query ?? '').trim().toLowerCase()
   const cat = opts.category && opts.category !== 'popular' ? opts.category : null
+  const list = opts.models ?? curatedModelsSync()
 
-  return curatedModels().filter((m) => {
+  return list.filter((m) => {
     if (hidden.has(mwModelKey(m.id))) return false
     if (
       isBlockedContent(
@@ -74,7 +110,23 @@ export function filterCurated(opts: {
 }
 
 export function mergeHits(live: MwCatalogHit[], curatedHits: CuratedMwModel[]): MwCatalogHit[] {
-  const seen = new Set(live.map((h) => h.id))
-  const extra = curatedHits.filter((m) => !seen.has(m.id))
-  return [...live, ...extra]
+  const seen = new Set<number>()
+  const out: MwCatalogHit[] = []
+  for (const h of [...live, ...curatedHits]) {
+    if (seen.has(h.id)) continue
+    seen.add(h.id)
+    out.push(h)
+  }
+  return out
+}
+
+export function dedupeHits<T extends { id: number }>(hits: T[]): T[] {
+  const seen = new Set<number>()
+  const out: T[] = []
+  for (const h of hits) {
+    if (seen.has(h.id)) continue
+    seen.add(h.id)
+    out.push(h)
+  }
+  return out
 }
