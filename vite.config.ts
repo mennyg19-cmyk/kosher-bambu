@@ -40,6 +40,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest,stl,3mf}'],
         globIgnores: [
           '**/curated-makerworld.json',
+          '**/curated-makerworld-glb.json',
+          '**/curated-pinshape.json',
           '**/curated-nasa.json',
           '**/curated-smithsonian.json',
           '**/mw-meshes/**',
@@ -51,13 +53,15 @@ export default defineConfig({
           {
             urlPattern: ({ url }) =>
               url.pathname === '/curated-makerworld.json' ||
+              url.pathname === '/curated-makerworld-glb.json' ||
+              url.pathname === '/curated-pinshape.json' ||
               url.pathname === '/curated-nasa.json' ||
               url.pathname === '/curated-smithsonian.json',
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'curated-catalog',
               expiration: {
-                maxEntries: 6,
+                maxEntries: 8,
                 maxAgeSeconds: 60 * 60 * 24 * 30,
               },
               cacheableResponse: { statuses: [0, 200] },

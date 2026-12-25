@@ -61,12 +61,19 @@ export const BROWSE_CATEGORIES = [
   { id: 'offline', label: 'Offline Starter Pack' },
 ] as const
 
-export type CatalogSource = 'all' | 'makerworld' | 'thingiverse' | 'nasa' | 'smithsonian'
+export type CatalogSource =
+  | 'all'
+  | 'makerworld'
+  | 'thingiverse'
+  | 'pinshape'
+  | 'nasa'
+  | 'smithsonian'
 
 export const CATALOG_SOURCES: { id: CatalogSource; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'makerworld', label: 'MakerWorld' },
   { id: 'thingiverse', label: 'Thingiverse' },
+  { id: 'pinshape', label: 'Pinshape' },
   { id: 'nasa', label: 'NASA & Space' },
   { id: 'smithsonian', label: 'Smithsonian' },
 ]

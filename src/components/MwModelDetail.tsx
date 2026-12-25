@@ -1,7 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { MwCatalogHit, MwDesignDetail } from '../lib/makerworldClient'
 import { fetchGlbZip, getMakerWorldDesign, stripHtml } from '../lib/makerworldClient'
-import { curatedToDetail, getCuratedModel } from '../lib/curatedMakerworld'
+import {
+  curatedToDetail,
+  getCuratedModel,
+  resolveCuratedGlbZipUrl,
+} from '../lib/curatedMakerworld'
 import { glbBufferToStl, glbZipToStl, unzipGlb, slugToStlName } from '../lib/glbToStl'
 import { shareOrDownloadFile } from '../lib/shareFile'
 import { A1_MINI_BED_MM, FILAMENT_COLORS } from '../types'
@@ -42,11 +46,13 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
   const curated = getCuratedModel(hit.id)
   /** Only use a local path when the curated catalog explicitly ships a mesh (avoid SPA HTML fallback). */
   const localMesh = curated?.meshPath || null
+  const [sidecarGlb, setSidecarGlb] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
     setLoading(true)
     setError(null)
+    setSidecarGlb(null)
     const fallback = getCuratedModel(hit.id)
     void getMakerWorldDesign(hit.id)
       .then((d) => {
@@ -65,10 +71,21 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
       .finally(() => {
         if (alive) setLoading(false)
       })
+    // Lazy GLB sidecar (kept out of main catalog JSON for iPhone first paint)
+    if (fallback && !fallback.glbZipUrl) {
+      void resolveCuratedGlbZipUrl(hit.id).then((url) => {
+        if (alive && url) setSidecarGlb(url)
+      })
+    }
     return () => {
       alive = false
     }
   }, [hit.id])
+
+  const printableGlb =
+    detail?.glbZipUrl || curated?.glbZipUrl || sidecarGlb || null
+  // Curated catalog entries always have a GLB in the sidecar index (or local mesh).
+  const canPrint = !!(printableGlb || localMesh || curated)
 
   const photos = useMemo(() => {
     const list = detail?.photos?.length ? detail.photos : hit.cover ? [hit.cover] : []
@@ -108,7 +125,7 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
           }
         }
         if (!glbBuf) {
-          const zipUrl = detail?.glbZipUrl || curated?.glbZipUrl
+          const zipUrl = printableGlb || (await resolveCuratedGlbZipUrl(hit.id))
           if (zipUrl) {
             const zipBuf = await fetchGlbZip(zipUrl)
             glbBuf = await unzipGlb(zipBuf)
@@ -130,7 +147,7 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
     return () => {
       alive = false
     }
-  }, [mediaTab, detail?.glbZipUrl, curated?.glbZipUrl, glbUrl, hit.id, localMesh])
+  }, [mediaTab, printableGlb, glbUrl, hit.id, localMesh])
 
   async function handleSend() {
     setSendBusy(true)
@@ -149,7 +166,7 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
         }
       }
       if (!resultMesh) {
-        const zipUrl = detail?.glbZipUrl || curated?.glbZipUrl
+        const zipUrl = printableGlb || (await resolveCuratedGlbZipUrl(hit.id))
         if (!zipUrl) throw new Error('No printable file available for this model.')
         const zipBuf = await fetchGlbZip(zipUrl)
         setSendProgress('Converting to STL…')
@@ -289,9 +306,7 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
               </div>
             ) : glbBusy || !glbUrl ? (
               <div className="flex h-[52vh] min-h-[280px] items-center justify-center rounded-3xl bg-[#f3f7f4] text-sm text-bambu-muted">
-                {detail?.glbZipUrl || curated?.glbZipUrl || curated?.meshPath
-                  ? 'Loading 3D preview…'
-                  : '3D preview not available'}
+                {canPrint ? 'Loading 3D preview…' : '3D preview not available'}
               </div>
             ) : (
               <Suspense
@@ -408,12 +423,7 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg border-t border-bambu-line/60 bg-bambu-bg/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
         <button
           type="button"
-          disabled={
-            sendBusy ||
-            loading ||
-            !!error ||
-            !(detail?.glbZipUrl || curated?.glbZipUrl || curated?.meshPath)
-          }
+          disabled={sendBusy || loading || !!error || !canPrint}
           onClick={() => void handleSend()}
           className="flex h-14 w-full items-center justify-center rounded-2xl bg-bambu-green text-base font-bold text-white shadow-[0_8px_24px_rgba(0,174,66,0.35)] transition active:scale-[0.98] disabled:opacity-60"
         >

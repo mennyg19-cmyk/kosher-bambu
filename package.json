@@ -11,6 +11,9 @@
     "generate:stls": "python3 scripts/generate-stls.py",
     "verify:stls": "python3 scripts/verify-stls.py",
     "curate:makerworld": "python3 scripts/curate-makerworld.py",
+    "curate:pinshape": "python3 scripts/curate-pinshape.py",
+    "bench:filter": "npx tsx scripts/bench-filter-curated.mjs",
+    "test:keywords": "node scripts/test-keywords.mjs",
     "curate:nasa-smithsonian": "node scripts/fetch-nasa-smithsonian.mjs"
   },
   "dependencies": {
