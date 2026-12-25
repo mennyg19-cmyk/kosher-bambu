@@ -38,18 +38,26 @@ export default defineConfig({
       workbox: {
         // Do not precache the 1k+ curated catalog JSON (fetched/runtime-cached instead)
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest,stl,3mf}'],
-        globIgnores: ['**/curated-makerworld.json', '**/mw-meshes/**'],
+        globIgnores: [
+          '**/curated-makerworld.json',
+          '**/curated-nasa.json',
+          '**/curated-smithsonian.json',
+          '**/mw-meshes/**',
+        ],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/api\//],
         // Cache starter STL models for offline Home Screen use
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.pathname === '/curated-makerworld.json',
+            urlPattern: ({ url }) =>
+              url.pathname === '/curated-makerworld.json' ||
+              url.pathname === '/curated-nasa.json' ||
+              url.pathname === '/curated-smithsonian.json',
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'curated-catalog',
               expiration: {
-                maxEntries: 2,
+                maxEntries: 6,
                 maxAgeSeconds: 60 * 60 * 24 * 30,
               },
               cacheableResponse: { statuses: [0, 200] },

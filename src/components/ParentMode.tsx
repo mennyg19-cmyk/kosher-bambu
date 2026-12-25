@@ -157,7 +157,7 @@ function LiveSourcesTab({ curatedCount }: { curatedCount: number }) {
         <p className="font-bold text-bambu-ink">Curated MakerWorld catalog</p>
         <p className="mt-1 text-sm text-bambu-muted">
           {curatedCount > 0
-            ? `${curatedCount.toLocaleString()} kid-safe A1 mini models loaded from /curated-makerworld.json`
+            ? `${curatedCount.toLocaleString()} kid-safe models (MakerWorld + NASA + Smithsonian packs)`
             : 'Catalog still loading…'}
         </p>
       </div>
