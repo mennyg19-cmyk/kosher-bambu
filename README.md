@@ -6,7 +6,7 @@ Kid-safe, iPhone-first Progressive Web App for browsing and sharing printable mo
 
 - **1,000+ curated MakerWorld models** in `public/curated-makerworld.json` (fetched at runtime — not inlined in the JS bundle), with ~80 top popular `.glb` meshes in `public/mw-meshes/` and remote `makerworld.bblmw.com` GLB zips for the rest
 - **NASA & Space** curated pack (`public/curated-nasa.json`) from [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) (public domain)
-- **Smithsonian** curated pack (`public/curated-smithsonian.json`) from the [Smithsonian 3D API](https://3d-api.si.edu/api-docs/) (CC0 Open Access) — ZIP watertight packages are extracted to a real `.stl` for Share Sheet
+- **Smithsonian** curated pack (`public/curated-smithsonian.json`) from the [Smithsonian 3D API](https://3d-api.si.edu/api-docs/) (CC0 Open Access) — browser fetches CORS-enabled packages and unpacks watertight `.zip` → `.stl` with `fflate` (no Vercel proxy; SI WAF blocks datacenter IPs)
 - **Live MakerWorld** via Vercel Edge proxies (`/api/makerworld/*`), optional **Cloudflare Worker** (`MAKERWORLD_PROXY_URL`) when datacenter IPs are blocked
 - **Live Thingiverse** (optional) via `/api/thingiverse/*` when `THINGIVERSE_API_TOKEN` is set — kid UI stays clean if unset
 - **Server-side NSFW + keyword filter** (plus Parent Mode custom keywords / hidden model IDs on-device)
@@ -48,7 +48,7 @@ Local API proxies are provided by `vite.makerworld-api.ts` (same safety rules as
 | `GET /api/thingiverse/search` | Live Thingiverse search (`q`, `category`, `sort`, `page`, `per_page`) |
 | `GET /api/thingiverse/thing?id=` | Thing details, gallery, printable `.stl`/`.3mf` list |
 | `GET /api/thingiverse/download?url=&filename=` | Stream STL/3MF — **only** `cdn.thingiverse.com` / `api.thingiverse.com` |
-| `GET /api/pack-stl?url=&filename=&entry=` | NASA/Smithsonian STL proxy — allowlisted hosts only; ZIP → extracts `.stl` |
+| `GET /api/pack-stl?url=&filename=` | **NASA-only fallback** STL proxy (`raw.githubusercontent.com/nasa/…`). Primary path is browser CORS fetch; Smithsonian is never proxied |
 | `GET /api/sources/status` | Parent Mode indicators (no secrets) |
 
 ## Environment variables (Vercel)

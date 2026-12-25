@@ -311,8 +311,8 @@ export function PackModelDetail({ model, onBack, parentUnlocked, onHide }: Props
         <p className="mt-2 text-center text-[12px] text-bambu-muted">
           {tip ??
             (model.stlKind === 'zip'
-              ? 'Extracts a real .stl from the museum ZIP, then opens the Share Sheet.'
-              : 'Downloads the .stl and opens the Share Sheet for Companion / BamBuddy.')}
+              ? 'Downloads the museum package in your browser, unpacks a real .stl, then opens the Share Sheet.'
+              : 'Downloads the .stl in your browser and opens the Share Sheet for Companion / BamBuddy.')}
         </p>
       </div>
     </div>

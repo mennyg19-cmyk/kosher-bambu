@@ -1,14 +1,13 @@
 /**
- * Strict allowlist for /api/pack-stl — no open proxy.
- * Allowed: NASA raw GitHub STLs + Smithsonian 3D / IDS hosts.
+ * Strict allowlist for /api/pack-stl — NASA-only fallback proxy.
+ * Smithsonian STLs/ZIPs are fetched client-side (3d-api.si.edu CORS + fflate)
+ * because Vercel datacenter IPs get WAF 403 and Hobby responses cap at 4.5 MB.
  */
 
 export const PACK_UA = 'KosherBambu/1.0 (+https://github.com/mennyg19-cmyk/kosher-bambu)'
 
 const NASA_HOST = 'raw.githubusercontent.com'
 const NASA_PREFIX = '/nasa/NASA-3D-Resources/'
-
-const SI_HOSTS = new Set(['3d-api.si.edu', 'cdn.3d-api.si.edu', 'ids.si.edu'])
 
 export function assertAllowedPackUrl(raw: string): URL {
   let u: URL
@@ -24,30 +23,20 @@ export function assertAllowedPackUrl(raw: string): URL {
       throw new Error('NASA path not allowlisted')
     }
     const lower = u.pathname.toLowerCase()
-    if (
-      !lower.endsWith('.stl') &&
-      !lower.endsWith('.jpg') &&
-      !lower.endsWith('.jpeg') &&
-      !lower.endsWith('.png') &&
-      !lower.endsWith('.webp') &&
-      !lower.endsWith('.gif')
-    ) {
-      throw new Error('NASA file type not allowlisted')
+    // Proxy is STL-only (images/ZIPs are not proxied server-side)
+    if (!lower.endsWith('.stl')) {
+      throw new Error('NASA file type not allowlisted (STL only)')
     }
     return u
   }
 
-  if (SI_HOSTS.has(u.hostname)) {
-    // 3d-api document downloads + IDS delivery thumbnails
-    if (u.hostname === 'ids.si.edu') {
-      if (!u.pathname.startsWith('/ids/')) throw new Error('IDS path not allowlisted')
-      return u
-    }
-    // 3d-api.si.edu / cdn.3d-api.si.edu
-    if (!u.pathname.startsWith('/content/')) {
-      throw new Error('Smithsonian path not allowlisted')
-    }
-    return u
+  // Explicitly reject Smithsonian — client must fetch 3d-api.si.edu directly
+  if (
+    u.hostname === '3d-api.si.edu' ||
+    u.hostname === 'cdn.3d-api.si.edu' ||
+    u.hostname === 'ids.si.edu'
+  ) {
+    throw new Error('Smithsonian must be fetched client-side (CORS); proxy disabled')
   }
 
   throw new Error('Host not allowlisted')

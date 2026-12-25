@@ -14,11 +14,11 @@ const MAX_UPSTREAM_BYTES = 40 * 1024 * 1024
 const MAX_EXTRACTED_STL_BYTES = 55 * 1024 * 1024
 
 /**
- * GET /api/pack-stl?url=<encoded>&filename=model.stl&entry=<optional zip path>
+ * GET /api/pack-stl?url=<encoded>&filename=model.stl
  *
- * Allowlisted proxy for NASA + Smithsonian printable meshes.
- * - .stl upstream → streams model/stl
- * - .zip watertight package → extracts .stl (preferred `entry` or largest) and returns model/stl
+ * NASA-only fallback proxy for rare cases where browser→GitHub raw fetch fails.
+ * Primary path is client-side CORS fetch (avoids Vercel 4.5 MB Hobby response limit
+ * on large NASA STLs). Smithsonian is never proxied (SI WAF blocks Vercel IPs).
  */
 export default async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -35,8 +35,9 @@ export default async function handler(req: Request): Promise<Response> {
     let target: URL
     try {
       target = assertAllowedPackUrl(urlParam)
-    } catch {
-      return jsonResponse(403, { error: 'URL host/path not allowed' })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'URL host/path not allowed'
+      return jsonResponse(403, { error: msg })
     }
 
     const upstream = await fetch(target.toString(), {

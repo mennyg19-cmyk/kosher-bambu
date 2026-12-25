@@ -171,6 +171,7 @@ export function packCategories(source: PackSource, models?: PackModel[]): string
   return [...set].sort()
 }
 
+/** @deprecated Prefer client-side resolve via fetchPackStlBlob (direct CORS). NASA-only proxy fallback. */
 export function packProxyUrl(model: PackModel): string {
   const params = new URLSearchParams({
     url: model.stlUrl,
@@ -182,14 +183,7 @@ export function packProxyUrl(model: PackModel): string {
   return `/api/pack-stl?${params}`
 }
 
-export async function fetchPackStlBlob(
-  model: PackModel,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  const res = await fetch(packProxyUrl(model), { signal })
-  if (!res.ok) throw new Error(`Pack STL download failed (${res.status})`)
-  return res.blob()
-}
+export { fetchPackStlBlob, resolvePackStlBytes } from './packStl'
 
 function slugFile(title: string): string {
   return (
