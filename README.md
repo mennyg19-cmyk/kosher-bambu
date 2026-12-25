@@ -5,12 +5,14 @@ Kid-safe, iPhone-first Progressive Web App for browsing and sharing printable mo
 ## Features
 
 - **1,000+ curated MakerWorld models** in `public/curated-makerworld.json` (fetched at runtime — not inlined in the JS bundle), with ~80 top popular `.glb` meshes in `public/mw-meshes/` and remote `makerworld.bblmw.com` GLB zips for the rest
+- **NASA & Space** curated pack (`public/curated-nasa.json`) from [NASA 3D Resources](https://github.com/nasa/NASA-3D-Resources) (public domain)
+- **Smithsonian** curated pack (`public/curated-smithsonian.json`) from the [Smithsonian 3D API](https://3d-api.si.edu/api-docs/) (CC0 Open Access) — ZIP watertight packages are extracted to a real `.stl` for Share Sheet
 - **Live MakerWorld** via Vercel Edge proxies (`/api/makerworld/*`), optional **Cloudflare Worker** (`MAKERWORLD_PROXY_URL`) when datacenter IPs are blocked
 - **Live Thingiverse** (optional) via `/api/thingiverse/*` when `THINGIVERSE_API_TOKEN` is set — kid UI stays clean if unset
 - **Server-side NSFW + keyword filter** (plus Parent Mode custom keywords / hidden model IDs on-device)
 - **15 offline starter binary STL models** with Three.js canvas thumbnails
 - **Model detail**: swipeable photo gallery + interactive 3D on a 180×180 mm build plate
-- **Send to Printer**: MakerWorld GLB → binary `.stl`, or Thingiverse direct `.stl` → iOS Share Sheet (Companion / BamBuddy)
+- **Send to Printer**: MakerWorld GLB → binary `.stl`, Thingiverse / NASA / Smithsonian `.stl` → iOS Share Sheet (Companion / BamBuddy)
 - **Parent Mode**: PIN, uploads, keywords, hidden IDs, **Live Sources Status**, A1 mini LAN guide — all **IndexedDB**
 - **PWA** with offline caching of the app shell, curated catalog, and starter models
 
@@ -29,6 +31,7 @@ npm install
 npm run generate:stls   # regenerate public/models/*.stl + catalog metadata
 npm run verify:stls     # validate binary STLs + bed fit
 npm run curate:makerworld  # refresh public/curated-makerworld.json (needs MakerWorld API access)
+npm run curate:nasa-smithsonian  # refresh public/curated-nasa.json + curated-smithsonian.json
 npm run dev             # Vite + local /api/* middleware
 npm run build
 ```
@@ -45,6 +48,7 @@ Local API proxies are provided by `vite.makerworld-api.ts` (same safety rules as
 | `GET /api/thingiverse/search` | Live Thingiverse search (`q`, `category`, `sort`, `page`, `per_page`) |
 | `GET /api/thingiverse/thing?id=` | Thing details, gallery, printable `.stl`/`.3mf` list |
 | `GET /api/thingiverse/download?url=&filename=` | Stream STL/3MF — **only** `cdn.thingiverse.com` / `api.thingiverse.com` |
+| `GET /api/pack-stl?url=&filename=&entry=` | NASA/Smithsonian STL proxy — allowlisted hosts only; ZIP → extracts `.stl` |
 | `GET /api/sources/status` | Parent Mode indicators (no secrets) |
 
 ## Environment variables (Vercel)

@@ -1,7 +1,8 @@
 /**
- * Vite dev middleware that mirrors /api/makerworld/*, /api/thingiverse/*, /api/sources/* locally.
+ * Vite dev middleware that mirrors /api/makerworld/*, /api/thingiverse/*, /api/pack-stl, /api/sources/* locally.
  */
 import type { Plugin } from 'vite'
+import { unzipSync } from 'fflate'
 import { isBlockedText } from './api/_lib/blocklist'
 import { resolveSearchKeyword } from './api/_lib/categories'
 import {
@@ -26,6 +27,13 @@ import {
   TV_API,
   type TvSearchHit,
 } from './api/_lib/thingiverse'
+import {
+  assertAllowedPackUrl,
+  isStlUrl,
+  isZipUrl,
+  PACK_UA,
+  safeFilename,
+} from './api/_lib/packAllowlist'
 
 function sendJson(res: import('http').ServerResponse, status: number, body: unknown) {
   res.statusCode = status
@@ -418,6 +426,102 @@ export function makerworldApiPlugin(): Plugin {
             res.setHeader('Content-Disposition', `attachment; filename="${filenameParam}"`)
             res.setHeader('Access-Control-Allow-Origin', '*')
             res.end(buf)
+            return
+          }
+
+          if (url.pathname === '/api/pack-stl') {
+            const urlParam = url.searchParams.get('url') || ''
+            const filenameParam = safeFilename(url.searchParams.get('filename') || 'model.stl')
+            const entryParam = (url.searchParams.get('entry') || '').trim()
+            if (!urlParam) {
+              sendJson(res, 400, { error: 'Missing url' })
+              return
+            }
+            let target: URL
+            try {
+              target = assertAllowedPackUrl(urlParam)
+            } catch {
+              sendJson(res, 403, { error: 'URL host/path not allowed' })
+              return
+            }
+            const upstream = await fetch(target.toString(), {
+              headers: {
+                'User-Agent': PACK_UA,
+                Accept: 'application/octet-stream,application/zip,model/stl,*/*',
+              },
+              redirect: 'follow',
+            })
+            if (!upstream.ok) {
+              sendJson(res, 502, { error: 'Upstream download failed', status: upstream.status })
+              return
+            }
+            try {
+              assertAllowedPackUrl(upstream.url)
+            } catch {
+              sendJson(res, 403, { error: 'Redirect host/path not allowed' })
+              return
+            }
+            const buf = new Uint8Array(await upstream.arrayBuffer())
+            if (buf.byteLength > 40 * 1024 * 1024) {
+              sendJson(res, 413, { error: 'File too large' })
+              return
+            }
+            const wantZip =
+              isZipUrl(target.pathname, filenameParam) ||
+              (buf.byteLength >= 4 && buf[0] === 0x50 && buf[1] === 0x4b)
+            if (wantZip) {
+              try {
+                const files = unzipSync(buf)
+                const entries = Object.entries(files).filter(([name]) => {
+                  const lower = name.toLowerCase()
+                  return (
+                    lower.endsWith('.stl') &&
+                    !name.startsWith('__MACOSX') &&
+                    !name.includes('/.')
+                  )
+                })
+                if (entries.length === 0) {
+                  sendJson(res, 422, { error: 'ZIP contained no .stl file' })
+                  return
+                }
+                entries.sort((a, b) => b[1].byteLength - a[1].byteLength)
+                let picked = entries[0]
+                if (entryParam) {
+                  const hit = entries.find(
+                    ([name]) =>
+                      name === entryParam ||
+                      name.endsWith('/' + entryParam.replace(/^\/+/, '')),
+                  )
+                  if (hit) picked = hit
+                }
+                const stlName = safeFilename(
+                  picked[0].split('/').pop() || filenameParam,
+                  'model.stl',
+                )
+                res.statusCode = 200
+                res.setHeader('Content-Type', 'model/stl')
+                res.setHeader('Content-Disposition', `attachment; filename="${stlName}"`)
+                res.setHeader('Access-Control-Allow-Origin', '*')
+                res.end(Buffer.from(picked[1]))
+                return
+              } catch (err) {
+                console.error('[api-dev] pack-stl zip', err)
+                sendJson(res, 422, { error: 'Could not extract STL from ZIP' })
+                return
+              }
+            }
+            if (isStlUrl(target.pathname, filenameParam)) {
+              res.statusCode = 200
+              res.setHeader('Content-Type', 'model/stl')
+              res.setHeader(
+                'Content-Disposition',
+                `attachment; filename="${filenameParam.toLowerCase().endsWith('.stl') ? filenameParam : safeFilename(filenameParam + '.stl')}"`,
+              )
+              res.setHeader('Access-Control-Allow-Origin', '*')
+              res.end(Buffer.from(buf))
+              return
+            }
+            sendJson(res, 400, { error: 'Unsupported file type (need .stl or .zip)' })
             return
           }
 

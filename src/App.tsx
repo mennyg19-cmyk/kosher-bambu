@@ -32,12 +32,21 @@ import {
   tvModelKey,
   type TvCatalogHit,
 } from './lib/thingiverseClient'
+import {
+  filterPackModels,
+  loadPackCatalog,
+  packCategories,
+  packModelKey,
+  type PackModel,
+} from './lib/curatedPacks'
 import { ModelCard } from './components/ModelCard'
 import { ModelDetail } from './components/ModelDetail'
 import { MwModelCard } from './components/MwModelCard'
 import { MwModelDetail } from './components/MwModelDetail'
 import { TvModelCard } from './components/TvModelCard'
 import { TvModelDetail } from './components/TvModelDetail'
+import { PackModelCard } from './components/PackModelCard'
+import { PackModelDetail } from './components/PackModelDetail'
 import { ParentPinGate } from './components/ParentPinGate'
 import { ParentMode } from './components/ParentMode'
 import { HowToPrint } from './components/HowToPrint'
@@ -54,6 +63,7 @@ export default function App() {
   const [selectedLocal, setSelectedLocal] = useState<ModelRecord | null>(null)
   const [selectedMw, setSelectedMw] = useState<MwCatalogHit | null>(null)
   const [selectedTv, setSelectedTv] = useState<TvCatalogHit | null>(null)
+  const [selectedPack, setSelectedPack] = useState<PackModel | null>(null)
   const [pinRecord, setPinRecord] = useState<ParentPinRecord | null>(null)
   const [pinGateOpen, setPinGateOpen] = useState(false)
   const [parentOpen, setParentOpen] = useState(false)
@@ -79,6 +89,11 @@ export default function App() {
   const [tvLoadingMore, setTvLoadingMore] = useState(false)
   const [tvConfigured, setTvConfigured] = useState<boolean | null>(null)
 
+  const [nasaModels, setNasaModels] = useState<PackModel[]>([])
+  const [siModels, setSiModels] = useState<PackModel[]>([])
+  const [packsReady, setPacksReady] = useState(false)
+  const [packCategory, setPackCategory] = useState<string>('all')
+
   useEffect(() => {
     void db.getPinRecord().then(setPinRecord)
   }, [])
@@ -89,6 +104,20 @@ export default function App() {
       setCuratedReady(true)
     })
   }, [])
+
+  useEffect(() => {
+    void Promise.all([loadPackCatalog('nasa'), loadPackCatalog('smithsonian')]).then(
+      ([nasa, si]) => {
+        setNasaModels(nasa)
+        setSiModels(si)
+        setPacksReady(true)
+      },
+    )
+  }, [])
+
+  useEffect(() => {
+    setPackCategory('all')
+  }, [source])
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 320)
@@ -177,8 +206,43 @@ export default function App() {
 
   const showMakerWorld = source === 'all' || source === 'makerworld'
   const showThingiverse = source === 'thingiverse' || (source === 'all' && tvConfigured === true)
+  const showNasa = source === 'nasa'
+  const showSmithsonian = source === 'smithsonian'
+  const showPackSource = showNasa || showSmithsonian
   // Kid UI: never show a broken Thingiverse tab — only when configured (or parent exploring "Live" after status known)
   const showSourceSwitcher = true
+
+  const activePackModels = showNasa ? nasaModels : showSmithsonian ? siModels : []
+  const packFiltered = useMemo(() => {
+    if (!showPackSource) return [] as PackModel[]
+    const q = debouncedQuery
+    if (q && isBlockedContent({ query: q }, lib.keywords)) {
+      return [] as PackModel[]
+    }
+    return filterPackModels({
+      source: showNasa ? 'nasa' : 'smithsonian',
+      category: packCategory === 'all' ? null : packCategory,
+      query: debouncedQuery,
+      filament,
+      keywords: lib.keywords,
+      hiddenIds: lib.hiddenIds,
+      models: activePackModels,
+    })
+  }, [
+    showPackSource,
+    showNasa,
+    activePackModels,
+    packCategory,
+    debouncedQuery,
+    filament,
+    lib.keywords,
+    lib.hiddenIds,
+  ])
+
+  const packCategoryOptions = useMemo(() => {
+    if (!showPackSource) return [] as string[]
+    return packCategories(showNasa ? 'nasa' : 'smithsonian', activePackModels)
+  }, [showPackSource, showNasa, activePackModels])
 
   // Probe Thingiverse config once (silent for kids when false)
   useEffect(() => {
@@ -495,6 +559,14 @@ export default function App() {
     [lib, selectedTv],
   )
 
+  const hidePack = useCallback(
+    async (id: string) => {
+      await lib.setHidden(packModelKey(id), true)
+      if (selectedPack?.id === id) setSelectedPack(null)
+    },
+    [lib, selectedPack],
+  )
+
   if (howToPrintOpen) {
     return <HowToPrint onClose={() => setHowToPrintOpen(false)} />
   }
@@ -525,7 +597,18 @@ export default function App() {
     )
   }
 
-  const showOffline = category === 'offline'
+  if (selectedPack) {
+    return (
+      <PackModelDetail
+        model={selectedPack}
+        onBack={() => setSelectedPack(null)}
+        parentUnlocked={parentUnlocked}
+        onHide={(id) => void hidePack(id)}
+      />
+    )
+  }
+
+  const showOffline = category === 'offline' && !showPackSource
   const mwHasMore = !showOffline && showMakerWorld && mwOffset < mwTotal && mwHits.length > 0
   const tvHasMore =
     !showOffline && showThingiverse && tvConfigured === true && tvHits.length < tvTotal
@@ -595,20 +678,46 @@ export default function App() {
           </div>
         )}
 
-        <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          {BROWSE_CATEGORIES.map((c) => (
+        {showPackSource ? (
+          <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
             <button
-              key={c.id}
               type="button"
-              onClick={() => setCategory(c.id)}
+              onClick={() => setPackCategory('all')}
               className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold ${
-                category === c.id ? 'bg-bambu-ink text-white' : 'bg-white text-bambu-muted'
+                packCategory === 'all' ? 'bg-bambu-ink text-white' : 'bg-white text-bambu-muted'
               }`}
             >
-              {c.label}
+              All
             </button>
-          ))}
-        </div>
+            {packCategoryOptions.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setPackCategory(c)}
+                className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold ${
+                  packCategory === c ? 'bg-bambu-ink text-white' : 'bg-white text-bambu-muted'
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {BROWSE_CATEGORIES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setCategory(c.id)}
+                className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold ${
+                  category === c.id ? 'bg-bambu-ink text-white' : 'bg-white text-bambu-muted'
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div
           className="mt-2 flex gap-1 overflow-x-auto pb-0.5 scrollbar-none"
@@ -644,6 +753,39 @@ export default function App() {
                 <ModelCard key={m.id} model={m} onOpen={setSelectedLocal} />
               ))}
             </div>
+          )
+        ) : showPackSource ? (
+          !packsReady ? (
+            <p className="py-16 text-center text-sm text-bambu-muted">
+              Loading {showNasa ? 'NASA' : 'Smithsonian'} pack…
+            </p>
+          ) : packFiltered.length === 0 ? (
+            <EmptyState
+              blocked={Boolean(
+                debouncedQuery && isBlockedContent({ query: debouncedQuery }, lib.keywords),
+              )}
+            />
+          ) : (
+            <>
+              <p className="mb-3 text-center text-[11px] font-semibold text-bambu-muted">
+                {showNasa
+                  ? 'NASA 3D Resources (Public Domain)'
+                  : 'Smithsonian Open Access (CC0)'}
+                {' · '}
+                {packFiltered.length} models
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {packFiltered.map((m) => (
+                  <PackModelCard
+                    key={m.id}
+                    model={m}
+                    onOpen={setSelectedPack}
+                    parentUnlocked={parentUnlocked}
+                    onHide={(model) => void hidePack(model.id)}
+                  />
+                ))}
+              </div>
+            </>
           )
         ) : source === 'thingiverse' && tvConfigured !== true && parentUnlocked ? (
           <div className="rounded-2xl bg-white px-4 py-10 text-center text-sm text-bambu-muted">
@@ -755,9 +897,15 @@ export default function App() {
           removeCustomModel={lib.removeCustomModel}
           saveKeywords={lib.saveKeywords}
           resetKeywords={lib.resetKeywords}
-          hiddenMwIds={lib.hiddenIds.filter((id) => id.startsWith('mw-') || id.startsWith('tv-'))}
+          hiddenMwIds={lib.hiddenIds.filter(
+            (id) =>
+              id.startsWith('mw-') ||
+              id.startsWith('tv-') ||
+              id.startsWith('nasa-') ||
+              id.startsWith('si-'),
+          )}
           unhideMw={(id) => void lib.setHidden(id, false)}
-          curatedCount={curatedAll.length}
+          curatedCount={curatedAll.length + nasaModels.length + siModels.length}
         />
       )}
     </div>

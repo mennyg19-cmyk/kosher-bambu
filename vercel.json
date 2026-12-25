@@ -1,11 +1,25 @@
 {
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/|mw-meshes/|models/|curated-makerworld\\.json|draco/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|mw-meshes/|models/|curated-makerworld\\.json|curated-nasa\\.json|curated-smithsonian\\.json|draco/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
       "source": "/curated-makerworld.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/curated-nasa.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/curated-smithsonian.json",
       "headers": [
         { "key": "Content-Type", "value": "application/json; charset=utf-8" },
         { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }

@@ -10,11 +10,13 @@
     "preview": "vite preview",
     "generate:stls": "python3 scripts/generate-stls.py",
     "verify:stls": "python3 scripts/verify-stls.py",
-    "curate:makerworld": "python3 scripts/curate-makerworld.py"
+    "curate:makerworld": "python3 scripts/curate-makerworld.py",
+    "curate:nasa-smithsonian": "node scripts/fetch-nasa-smithsonian.mjs"
   },
   "dependencies": {
     "@fontsource/fredoka": "^5.3.1",
     "@fontsource/nunito": "^5.3.1",
+    "fflate": "^0.8.4",
     "idb": "^8.0.4",
     "jszip": "^3.10.2",
     "react": "^19.3.1",
