@@ -33,6 +33,15 @@ import {
   type TvCatalogHit,
 } from './lib/thingiverseClient'
 import {
+  filterCuratedPinshape,
+  loadCuratedPinshape,
+  pinshapeCategoryQuery,
+  psModelKey,
+  searchPinshape,
+  type CuratedPsModel,
+  type PsCatalogHit,
+} from './lib/pinshapeClient'
+import {
   filterPackModels,
   loadPackCatalog,
   packCategories,
@@ -45,6 +54,8 @@ import { MwModelCard } from './components/MwModelCard'
 import { MwModelDetail } from './components/MwModelDetail'
 import { TvModelCard } from './components/TvModelCard'
 import { TvModelDetail } from './components/TvModelDetail'
+import { PsModelCard } from './components/PsModelCard'
+import { PsModelDetail } from './components/PsModelDetail'
 import { PackModelCard } from './components/PackModelCard'
 import { PackModelDetail } from './components/PackModelDetail'
 import { ParentPinGate } from './components/ParentPinGate'
@@ -63,6 +74,7 @@ export default function App() {
   const [selectedLocal, setSelectedLocal] = useState<ModelRecord | null>(null)
   const [selectedMw, setSelectedMw] = useState<MwCatalogHit | null>(null)
   const [selectedTv, setSelectedTv] = useState<TvCatalogHit | null>(null)
+  const [selectedPs, setSelectedPs] = useState<PsCatalogHit | null>(null)
   const [selectedPack, setSelectedPack] = useState<PackModel | null>(null)
   const [pinRecord, setPinRecord] = useState<ParentPinRecord | null>(null)
   const [pinGateOpen, setPinGateOpen] = useState(false)
@@ -89,6 +101,15 @@ export default function App() {
   const [tvLoadingMore, setTvLoadingMore] = useState(false)
   const [tvConfigured, setTvConfigured] = useState<boolean | null>(null)
 
+  const [psHits, setPsHits] = useState<PsCatalogHit[]>([])
+  const [psTotal, setPsTotal] = useState(0)
+  const [psPage, setPsPage] = useState(1)
+  const [psLoading, setPsLoading] = useState(false)
+  const [psLoadingMore, setPsLoadingMore] = useState(false)
+  const [psCuratedAll, setPsCuratedAll] = useState<CuratedPsModel[]>([])
+  const [psCuratedReady, setPsCuratedReady] = useState(false)
+  const [usingPsCurated, setUsingPsCurated] = useState(true)
+
   const [nasaModels, setNasaModels] = useState<PackModel[]>([])
   const [siModels, setSiModels] = useState<PackModel[]>([])
   const [packsReady, setPacksReady] = useState(false)
@@ -102,6 +123,13 @@ export default function App() {
     void loadCuratedCatalog().then((models) => {
       setCuratedAll(models)
       setCuratedReady(true)
+    })
+  }, [])
+
+  useEffect(() => {
+    void loadCuratedPinshape().then((models) => {
+      setPsCuratedAll(models)
+      setPsCuratedReady(true)
     })
   }, [])
 
@@ -206,11 +234,37 @@ export default function App() {
 
   const showMakerWorld = source === 'all' || source === 'makerworld'
   const showThingiverse = source === 'thingiverse' || (source === 'all' && tvConfigured === true)
+  const showPinshape = source === 'pinshape'
   const showNasa = source === 'nasa'
   const showSmithsonian = source === 'smithsonian'
   const showPackSource = showNasa || showSmithsonian
   // Kid UI: never show a broken Thingiverse tab — only when configured (or parent exploring "Live" after status known)
   const showSourceSwitcher = true
+
+  const filterPsHits = useCallback(
+    (hits: PsCatalogHit[]) => {
+      const hidden = new Set(lib.hiddenIds)
+      return hits.filter((h) => {
+        if (hidden.has(psModelKey(h.id))) return false
+        if (
+          isBlockedContent(
+            { title: h.title, tags: h.tags, query: h.creator },
+            lib.keywords,
+          )
+        ) {
+          return false
+        }
+        const fils =
+          h.filaments?.length
+            ? h.filaments
+            : resolveFilaments({ title: h.title, tags: h.tags })
+        if (!matchesFilamentFilter(fils, filament)) return false
+        // Prefer models with a known viewer STL (curated) for Send-to-Printer
+        return Boolean(h.stlUrl) || showPinshape
+      })
+    },
+    [lib.hiddenIds, lib.keywords, filament, showPinshape],
+  )
 
   const activePackModels = showNasa ? nasaModels : showSmithsonian ? siModels : []
   const packFiltered = useMemo(() => {
@@ -541,6 +595,176 @@ export default function App() {
     tvTotal,
   ])
 
+  // Pinshape: curated-first browse + optional live search
+  useEffect(() => {
+    if (category === 'offline') return
+    if (!showPinshape) {
+      setPsHits([])
+      setPsTotal(0)
+      setPsPage(1)
+      return
+    }
+    if (!psCuratedReady) {
+      setPsLoading(true)
+      return
+    }
+
+    const q = debouncedQuery
+    if (q && isBlockedContent({ query: q }, lib.keywords)) {
+      setBlockedSearch(true)
+      setPsHits([])
+      setPsTotal(0)
+      setPsPage(1)
+      setPsLoading(false)
+      return
+    }
+
+    const curatedPage = filterCuratedPinshape({
+      category: q ? undefined : category,
+      query: q,
+      filament,
+      keywords: lib.keywords,
+      hiddenIds: lib.hiddenIds,
+      models: psCuratedAll,
+    })
+
+    const ac = new AbortController()
+    setBlockedSearch(false)
+    setPsLoading(true)
+
+    void (async () => {
+      try {
+        // Instant curated first paint
+        const first = curatedPage.slice(0, PAGE_SIZE)
+        setPsHits(first)
+        setPsTotal(curatedPage.length)
+        setPsPage(1)
+        setUsingPsCurated(true)
+
+        const res = await searchPinshape({
+          q: q || undefined,
+          category: q ? undefined : pinshapeCategoryQuery(category),
+          filament,
+          page: 1,
+          per_page: PAGE_SIZE,
+          signal: ac.signal,
+        })
+        if (ac.signal.aborted) return
+        if (res.blockedQuery) {
+          setBlockedSearch(true)
+          setPsHits([])
+          setPsTotal(0)
+          return
+        }
+        if (res.curatedFallback || !res.live || res.hits.length === 0) {
+          return
+        }
+        const live = filterPsHits(res.hits).filter((h) => h.stlUrl)
+        if (live.length === 0) return
+        // Merge live over curated for first page
+        const seen = new Set<number>()
+        const merged: PsCatalogHit[] = []
+        for (const h of [...live, ...first]) {
+          if (seen.has(h.id)) continue
+          seen.add(h.id)
+          merged.push(h)
+        }
+        setPsHits(merged.slice(0, PAGE_SIZE))
+        setPsTotal(Math.max(res.total, curatedPage.length))
+        setUsingPsCurated(false)
+      } catch {
+        // curated already shown
+      } finally {
+        if (!ac.signal.aborted) setPsLoading(false)
+      }
+    })()
+
+    return () => ac.abort()
+  }, [
+    category,
+    filament,
+    debouncedQuery,
+    lib.keywords,
+    lib.hiddenIds,
+    showPinshape,
+    psCuratedReady,
+    psCuratedAll,
+    filterPsHits,
+  ])
+
+  const loadMorePs = useCallback(async () => {
+    if (category === 'offline' || psLoadingMore || !showPinshape) return
+    setPsLoadingMore(true)
+    const q = debouncedQuery
+    const curatedFiltered = filterCuratedPinshape({
+      category: q ? undefined : category,
+      query: q,
+      filament,
+      keywords: lib.keywords,
+      hiddenIds: lib.hiddenIds,
+      models: psCuratedAll,
+    })
+    try {
+      if (usingPsCurated) {
+        const next = curatedFiltered.slice(psHits.length, psHits.length + PAGE_SIZE)
+        setPsHits((prev) => {
+          const seen = new Set(prev.map((h) => h.id))
+          return [...prev, ...next.filter((h) => !seen.has(h.id))]
+        })
+        setPsTotal(curatedFiltered.length)
+        return
+      }
+      const nextPage = psPage + 1
+      const res = await searchPinshape({
+        q: q || undefined,
+        category: q ? undefined : pinshapeCategoryQuery(category),
+        filament,
+        page: nextPage,
+        per_page: PAGE_SIZE,
+      })
+      if (res.curatedFallback || !res.live) {
+        const next = curatedFiltered.slice(psHits.length, psHits.length + PAGE_SIZE)
+        setPsHits((prev) => {
+          const seen = new Set(prev.map((h) => h.id))
+          return [...prev, ...next.filter((h) => !seen.has(h.id))]
+        })
+        setPsTotal(curatedFiltered.length)
+        setUsingPsCurated(true)
+        return
+      }
+      const hits = filterPsHits(res.hits)
+      setPsHits((prev) => {
+        const seen = new Set(prev.map((h) => h.id))
+        return [...prev, ...hits.filter((h) => !seen.has(h.id))]
+      })
+      setPsTotal(Math.max(res.total, curatedFiltered.length))
+      setPsPage(nextPage)
+    } catch {
+      const next = curatedFiltered.slice(psHits.length, psHits.length + PAGE_SIZE)
+      setPsHits((prev) => {
+        const seen = new Set(prev.map((h) => h.id))
+        return [...prev, ...next.filter((h) => !seen.has(h.id))]
+      })
+      setPsTotal(curatedFiltered.length)
+      setUsingPsCurated(true)
+    } finally {
+      setPsLoadingMore(false)
+    }
+  }, [
+    category,
+    filament,
+    debouncedQuery,
+    filterPsHits,
+    lib.hiddenIds,
+    lib.keywords,
+    psHits.length,
+    psLoadingMore,
+    psPage,
+    psCuratedAll,
+    showPinshape,
+    usingPsCurated,
+  ])
+
   const hideMw = useCallback(
     async (id: number) => {
       await lib.setHidden(mwModelKey(id), true)
@@ -557,6 +781,15 @@ export default function App() {
       if (selectedTv?.id === id) setSelectedTv(null)
     },
     [lib, selectedTv],
+  )
+
+  const hidePs = useCallback(
+    async (id: number) => {
+      await lib.setHidden(psModelKey(id), true)
+      setPsHits((prev) => prev.filter((h) => h.id !== id))
+      if (selectedPs?.id === id) setSelectedPs(null)
+    },
+    [lib, selectedPs],
   )
 
   const hidePack = useCallback(
@@ -597,6 +830,17 @@ export default function App() {
     )
   }
 
+  if (selectedPs) {
+    return (
+      <PsModelDetail
+        hit={selectedPs}
+        onBack={() => setSelectedPs(null)}
+        parentUnlocked={parentUnlocked}
+        onHide={(id) => void hidePs(id)}
+      />
+    )
+  }
+
   if (selectedPack) {
     return (
       <PackModelDetail
@@ -608,10 +852,11 @@ export default function App() {
     )
   }
 
-  const showOffline = category === 'offline' && !showPackSource
+  const showOffline = category === 'offline' && !showPackSource && !showPinshape
   const mwHasMore = !showOffline && showMakerWorld && mwOffset < mwTotal && mwHits.length > 0
   const tvHasMore =
     !showOffline && showThingiverse && tvConfigured === true && tvHits.length < tvTotal
+  const psHasMore = !showOffline && showPinshape && psHits.length < psTotal
 
   const sourceOptions = CATALOG_SOURCES.filter((s) => {
     if (s.id === 'thingiverse') return tvConfigured === true || parentUnlocked
@@ -822,6 +1067,42 @@ export default function App() {
               )}
             </>
           )
+        ) : source === 'pinshape' ? (
+          (psLoading || !psCuratedReady) && psHits.length === 0 ? (
+            <p className="py-16 text-center text-sm text-bambu-muted">Loading Pinshape…</p>
+          ) : psHits.length === 0 ? (
+            <EmptyState blocked={blockedSearch} />
+          ) : (
+            <>
+              <p className="mb-3 text-center text-[11px] font-semibold text-bambu-muted">
+                Pinshape · free kid-safe STLs
+                {' · '}
+                {psTotal.toLocaleString()} models
+                {usingPsCurated ? ' · curated' : ' · live'}
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {psHits.map((h) => (
+                  <PsModelCard
+                    key={`ps-${h.id}`}
+                    hit={h}
+                    onOpen={setSelectedPs}
+                    parentUnlocked={parentUnlocked}
+                    onHide={(hit) => void hidePs(hit.id)}
+                  />
+                ))}
+              </div>
+              {psHasMore && (
+                <button
+                  type="button"
+                  disabled={psLoadingMore}
+                  onClick={() => void loadMorePs()}
+                  className="mt-5 flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-bold text-bambu-ink shadow-sm disabled:opacity-60"
+                >
+                  {psLoadingMore ? 'Loading…' : 'Load More'}
+                </button>
+              )}
+            </>
+          )
         ) : (mwLoading || !curatedReady) && mwHits.length === 0 ? (
           <p className="py-16 text-center text-sm text-bambu-muted">Loading catalog…</p>
         ) : mwHits.length === 0 && !(source === 'all' && tvHits.length > 0) ? (
@@ -901,11 +1182,14 @@ export default function App() {
             (id) =>
               id.startsWith('mw-') ||
               id.startsWith('tv-') ||
+              id.startsWith('ps-') ||
               id.startsWith('nasa-') ||
               id.startsWith('si-'),
           )}
           unhideMw={(id) => void lib.setHidden(id, false)}
-          curatedCount={curatedAll.length + nasaModels.length + siModels.length}
+          curatedCount={
+            curatedAll.length + psCuratedAll.length + nasaModels.length + siModels.length
+          }
         />
       )}
     </div>

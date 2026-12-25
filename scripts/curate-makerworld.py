@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Curate 1000+ kid-safe A1 mini MakerWorld models into public/curated-makerworld.json.
+"""Curate 5000+ kid-safe A1 mini MakerWorld models into public/curated-makerworld.json.
 
 Keeps ~80–100 top popular .glb meshes in public/mw-meshes/ for instant local fallback.
 Remaining models store real makerworld.bblmw.com cover/gallery/GLB zip URLs (no local mesh).
+Summaries are stripped to plain text and truncated for iPhone Safari fetch size.
 """
 from __future__ import annotations
 
@@ -38,18 +39,29 @@ BLOCKED_FALLBACK = {
     "thong", "lingerie", "bikini", "onlyfans", "hentai", "fetish", "bdsm", "orgasm",
     "masturbat", "intercourse", "blowjob", "handjob", "dildo", "vibrator", "condom",
     "pinup", "pin-up", "waifu", "anime", "anime girl", "ecchi", "lewd", "nsfl", "statue",
-    "bust", "figurine nude", "female torso", "gun", "guns", "pistol", "rifle", "shotgun",
+    "bust", "figurine nude", "female torso", "rifle", "shotgun",
     "firearm", "ammo", "ammunition", "bullet", "bullets", "knife", "knives", "dagger",
     "sword", "machete", "grenade", "bomb", "bombs", "explosive", "explosives", "weapon",
     "weapons", "kill", "killing", "murder", "assassin", "blood", "bloody", "gore", "gory",
-    "torture", "violence", "violent", "shoot", "shooter", "stab", "stabbing", "warhead",
-    "missile", "tank-gun", "horror", "scary", "creepy", "zombie", "skull", "skeleton",
+    "torture", "violence", "violent", "stab", "stabbing", "warhead",
+    "missile", "tank-gun", "glock", "ar15", "ak47", "silencer", "suppressor", "9mm",
+    "gun", "guns", "pistol", "shoot", "shooter",
+    "horror", "scary", "creepy", "zombie", "skull", "skeleton",
     "demon", "devil", "satan", "ghost", "haunt", "drug", "drugs", "cocaine", "heroin",
     "meth", "methamphetamine", "cannabis", "marijuana", "weed", "vape", "vaping",
     "cigarette", "cigarettes", "tobacco", "alcoholic", "drinking alcohol", "beer", "vodka",
     "whiskey", "whisky", "drunk", "high-af", "bong", "joint-weed", "nazi", "racist",
     "racism", "hate", "slur",
 }
+
+# Toy-gun exception — keep in sync with api/_lib/blocklist.ts
+TOY_AMBIGUOUS = {"gun", "guns", "pistol", "shoot", "shooter"}
+TOY_CONTEXT_TOKENS = {
+    "toy", "nerf", "blaster", "rubberband", "water", "squirt", "foam", "dart", "disc",
+    "bubble", "cap", "mini", "kids", "play", "fidget", "elastic", "marshmallow", "lego",
+    "spring", "pop",
+}
+TOY_CONTEXT_PHRASES = ("rubber band", "laser tag")
 
 CATEGORIES = [
     ("popular", "kids toy fidget fun print in place"),
@@ -64,55 +76,130 @@ CATEGORIES = [
     ("space", "space robot rocket astronaut kids toy"),
 ]
 
-# Extra keyword sweeps to reach 1000+ unique A1 mini models
+# Extra keyword sweeps to reach 5000+ unique A1 mini models
 EXTRA_QUERIES = [
     ("toys", "print in place fidget"),
     ("toys", "clicky fidget"),
     ("toys", "marble run kids"),
     ("toys", "building brick compatible"),
-    ("games", "chess checkers kids"),
-    ("games", "tic tac toe 3d"),
-    ("games", "maze puzzle print"),
-    ("animals", "cute cat dog print"),
-    ("animals", "dinosaur figure kids"),
-    ("animals", "farm animal toy"),
-    ("vehicles", "race car miniature"),
-    ("vehicles", "train locomotive kids"),
-    ("vehicles", "airplane model pla"),
-    ("desk", "pencil holder organizer"),
-    ("desk", "phone stand desk"),
+    ("toys", "lego compatible brick"),
+    ("toys", "toy gun kids"),
+    ("toys", "water gun squirt"),
+    ("toys", "rubber band gun"),
+    ("toys", "nerf blaster foam"),
+    ("toys", "foam dart pistol"),
+    ("toys", "disc shooter kids"),
+    ("toys", "marshmallow shooter"),
+    ("toys", "articulated flexi dragon"),
+    ("toys", "articulated flexi animal"),
+    ("toys", "flexi print in place"),
+    ("toys", "spinner ring fidget"),
+    ("toys", "pop it fidget"),
+    ("toys", "stress relief fidget"),
+    ("toys", "whistle toy kids"),
+    ("toys", "yo yo toy print"),
+    ("toys", "slingshot kids toy"),
     ("toys", "dummy iphone"),
     ("toys", "fake iphone kids toy"),
     ("toys", "iphone 16 dummy"),
     ("toys", "iphone 15 dummy"),
+    ("toys", "iphone 14 dummy"),
     ("toys", "toy smartphone pretend"),
+    ("toys", "dummy phone prop"),
+    ("toys", "fake android phone toy"),
+    ("toys", "action figure kids"),
+    ("toys", "miniature dollhouse"),
+    ("toys", "rubber duck print"),
+    ("games", "chess checkers kids"),
+    ("games", "tic tac toe 3d"),
+    ("games", "maze puzzle print"),
+    ("games", "board game token"),
+    ("games", "dominoes set print"),
+    ("games", "jenga tower blocks"),
+    ("games", "connect four kids"),
+    ("games", "dice set polyhedral"),
+    ("games", "card holder game"),
+    ("games", "puzzle box secret"),
+    ("animals", "cute cat dog print"),
+    ("animals", "dinosaur figure kids"),
+    ("animals", "farm animal toy"),
+    ("animals", "bird fish toy"),
+    ("animals", "penguin polar bear"),
+    ("animals", "elephant giraffe zebra"),
+    ("animals", "unicorn pony cute"),
+    ("animals", "octopus tentacle toy"),
+    ("animals", "frog turtle lizard"),
+    ("animals", "butterfly insect toy"),
+    ("vehicles", "race car miniature"),
+    ("vehicles", "train locomotive kids"),
+    ("vehicles", "airplane model pla"),
+    ("vehicles", "boat ship miniature"),
+    ("vehicles", "truck dump excavator"),
+    ("vehicles", "motorcycle bike toy"),
+    ("vehicles", "helicopter toy kids"),
+    ("vehicles", "tank toy kids"),
+    ("vehicles", "bus school toy"),
+    ("desk", "pencil holder organizer"),
+    ("desk", "phone stand desk"),
     ("desk", "cable management clip"),
+    ("desk", "tray catchall desk"),
+    ("desk", "pen box school"),
+    ("desk", "headphone stand desk"),
+    ("desk", "monitor stand riser"),
+    ("desk", "sticky note holder"),
+    ("desk", "sd card holder"),
+    ("desk", "usb cable organizer"),
     ("clips", "bag clip print"),
     ("clips", "hook wall hanging"),
+    ("clips", "chip bag clip"),
+    ("clips", "cable clip desk"),
+    ("clips", "backpack hook"),
+    ("clips", "key hook wall"),
+    ("clips", "towel hook bath"),
+    ("clips", "cord wrap clip"),
     ("sports", "soccer ball keychain"),
     ("sports", "basketball hoop mini"),
+    ("sports", "football helmet toy"),
+    ("sports", "baseball bat stand"),
+    ("sports", "tennis racket mini"),
+    ("sports", "golf tee holder"),
+    ("sports", "hockey puck toy"),
     ("edu", "geometry math model"),
     ("edu", "letter number learning"),
+    ("edu", "solar system planet"),
+    ("edu", "molecule chemistry model"),
+    ("edu", "abacus counting kids"),
+    ("edu", "clock learning kids"),
+    ("edu", "map puzzle geography"),
+    ("edu", "braille alphabet"),
     ("space", "satellite space station"),
     ("space", "robot figure kids"),
+    ("space", "rocket ship toy"),
+    ("space", "astronaut figure"),
+    ("space", "mars rover model"),
+    ("space", "ufo spaceship kids"),
     ("popular", "handy gadget utility"),
     ("popular", "keychain cute"),
     ("popular", "box hinge print in place"),
-    ("toys", "spinner ring fidget"),
-    ("toys", "pop it fidget"),
-    ("animals", "bird fish toy"),
-    ("vehicles", "boat ship miniature"),
-    ("desk", "tray catchall desk"),
-    ("games", "dice set polyhedral"),
-    ("edu", "solar system planet"),
+    ("popular", "storage box lid"),
+    ("popular", "multitool gadget"),
+    ("popular", "mini vase decor"),
+    ("popular", "planter pot small"),
+    ("popular", "cookie cutter kids"),
 ]
 
-TARGET_MODELS = int(os.environ.get("CURATE_TARGET", "1200"))
+TARGET_MODELS = int(os.environ.get("CURATE_TARGET", "5200"))
 LOCAL_MESH_COUNT = int(os.environ.get("CURATE_LOCAL_MESHES", "80"))
 MAX_GLB_BYTES = 420_000
+SUMMARY_MAX_CHARS = int(os.environ.get("CURATE_SUMMARY_CHARS", "120"))
+PHOTOS_MAX = int(os.environ.get("CURATE_PHOTOS_MAX", "2"))
+TAGS_MAX = int(os.environ.get("CURATE_TAGS_MAX", "6"))
+CDN_PREFIX = "https://makerworld.bblmw.com"
+OUT_GLB_JSON = ROOT / "public" / "curated-makerworld-glb.json"
 SEARCH = "https://makerworld.com/api/v1/search-service/select/design2"
 DESIGN = "https://makerworld.com/api/v1/design-service/design"
-DETAIL_WORKERS = int(os.environ.get("CURATE_WORKERS", "6"))
+DETAIL_WORKERS = int(os.environ.get("CURATE_WORKERS", "10"))
+SEARCH_OFFSET_CAP = int(os.environ.get("CURATE_SEARCH_OFFSET_CAP", "400"))
 
 
 def load_blocked() -> set[str]:
@@ -123,9 +210,21 @@ def load_blocked() -> set[str]:
     start = text.find("export const SERVER_BLOCKED_KEYWORDS")
     if start < 0:
         return set(BLOCKED_FALLBACK)
-    bracket = text.find("[", start)
-    end = text.find("]", bracket)
-    if bracket < 0 or end < 0:
+    assign = text.find("=", start)
+    bracket = text.find("[", assign)
+    if bracket < 0:
+        return set(BLOCKED_FALLBACK)
+    depth = 0
+    end = -1
+    for i, ch in enumerate(text[bracket:], start=bracket):
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                end = i
+                break
+    if end < 0:
         return set(BLOCKED_FALLBACK)
     chunk = text[bracket : end + 1]
     import re
@@ -179,26 +278,46 @@ def curl_json(url: str) -> dict | None:
         return None
 
 
+def _token_matches(key: str, tokens: list[str], token_set: set[str], blob: str) -> bool:
+    if " " in key:
+        return f" {key} " in f" {blob} "
+    if key in token_set:
+        return True
+    if len(key) >= 6 and not key.endswith(("s", "e", "y")):
+        return any(t == key or t.startswith(key) for t in tokens)
+    return False
+
+
+def _has_toy_gun_context(tokens: list[str], blob: str) -> bool:
+    token_set = set(tokens)
+    for phrase in TOY_CONTEXT_PHRASES:
+        if f" {phrase} " in f" {blob} ":
+            return True
+    if "rubber" in token_set and "band" in token_set:
+        return True
+    if "laser" in token_set and "tag" in token_set:
+        return True
+    return bool(token_set & TOY_CONTEXT_TOKENS)
+
+
 def blocked_text(*parts: str) -> bool:
-    """Mirror api/_lib/blocklist.ts word-boundary matching (simplified)."""
+    """Mirror api/_lib/blocklist.ts — including toy-gun exception."""
     blob = " ".join(p or "" for p in parts).lower()
     tokens = "".join(ch if ch.isalnum() else " " for ch in blob).split()
     token_set = set(tokens)
+    ambiguous_hit = False
     for kw in BLOCKED:
         key = kw.lower().strip()
         if not key or len(key) < 2:
             continue
-        if " " in key:
-            # multi-word phrase
-            if f" {key} " in f" {blob} ":
-                return True
+        if not _token_matches(key, tokens, token_set, blob):
             continue
-        if key in token_set:
-            return True
-        # stems like "masturbat" — only for long non-suffix keywords
-        if len(key) >= 6 and not key.endswith(("s", "e", "y")):
-            if any(t == key or t.startswith(key) for t in tokens):
-                return True
+        if key in TOY_AMBIGUOUS:
+            ambiguous_hit = True
+            continue
+        return True
+    if ambiguous_hit and not _has_toy_gun_context(tokens, blob):
+        return True
     return False
 
 
@@ -279,6 +398,40 @@ def format_duration(seconds: int) -> str:
     if h <= 0:
         return f"~{m}m"
     return f"~{h}h {m}m"
+
+
+def strip_html_summary(html: str, max_chars: int = SUMMARY_MAX_CHARS) -> str:
+    """Plain-text summary for compact curated JSON (iPhone Safari)."""
+    import re
+
+    text = html or ""
+    text = re.sub(r"(?is)<script[^>]*>.*?</script>", " ", text)
+    text = re.sub(r"(?is)<style[^>]*>.*?</style>", " ", text)
+    text = re.sub(r"(?is)<boostme\b[^>]*>.*?</boostme>", " ", text)
+    text = re.sub(r"(?i)<br\s*/?>", " ", text)
+    text = re.sub(r"(?i)</p>", " ", text)
+    text = re.sub(r"(?i)</li>", " ", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = (
+        text.replace("\xa0", " ")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", '"')
+        .replace("&#39;", "'")
+    )
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) > max_chars:
+        text = text[: max_chars - 1].rstrip() + "…"
+    return text
+
+
+def short_cdn_url(url: str) -> str:
+    """Store paths relative to makerworld CDN to shrink JSON."""
+    if url.startswith(CDN_PREFIX):
+        return url[len(CDN_PREFIX) :] or "/"
+    return url
 
 
 def normalize_filaments(
@@ -392,10 +545,10 @@ def extract_design(raw: dict, category: str) -> dict | None:
         "id": int(raw["id"]),
         "title": title,
         "slug": slug,
-        "summary": summary,
+        "summary": strip_html_summary(summary),
         "creator": creator,
         "cover": photos[0],
-        "photos": photos[:12],
+        "photos": photos[:PHOTOS_MAX],
         "likeCount": int(raw.get("likeCount") or 0),
         "printCount": int(raw.get("printCount") or 0),
         "downloadCount": int(raw.get("downloadCount") or 0),
@@ -407,7 +560,7 @@ def extract_design(raw: dict, category: str) -> dict | None:
             "printTimeSeconds": print_s,
             "weightGrams": weight,
             "filament": filament_label,
-            "filamentColors": colors,
+            "filamentColors": colors[:6],
             "plateCount": plates_n,
         },
         "filaments": filaments,
@@ -473,7 +626,7 @@ def collect_candidate_ids() -> list[tuple[int, str, dict]]:
         print(f"== search {cat}: {keyword} ==")
         offset = 0
         empty_pages = 0
-        while offset < 240 and len(candidates) < TARGET_MODELS * 4:
+        while offset < SEARCH_OFFSET_CAP and len(candidates) < TARGET_MODELS * 4:
             url = f"{SEARCH}?keyword={quote(keyword)}&limit=40&offset={offset}"
             data = curl_json(url)
             offset += 40
@@ -551,6 +704,18 @@ def main() -> int:
                     mesh = MESH_DIR / f"{mid}.glb"
                     if mesh.exists() and mesh.stat().st_size > 1000:
                         m["meshPath"] = f"/mw-meshes/{mid}.glb"
+                    # Compact seeded summaries / galleries for 5k+ catalog size
+                    m["summary"] = strip_html_summary(str(m.get("summary") or ""))
+                    photos = m.get("photos") or []
+                    if isinstance(photos, list) and len(photos) > PHOTOS_MAX:
+                        m["photos"] = photos[:PHOTOS_MAX]
+                    if "filaments" not in m or not m.get("filaments"):
+                        m["filaments"] = normalize_filaments(
+                            str((m.get("a1Mini") or {}).get("filament") or ""),
+                            str(m.get("title") or ""),
+                            str(m.get("summary") or ""),
+                            list(m.get("tags") or []),
+                        )
                     curated[mid] = m
                 print(f"Seeded {len(curated)} from {path.name}")
             except (json.JSONDecodeError, OSError) as e:
@@ -725,8 +890,8 @@ def main() -> int:
         else:
             m["meshPath"] = None
 
-    # Only prune meshes after a successful 1000+ catalog is ready
-    if len(ranked) >= 1000:
+    # Only prune meshes after a successful 5000+ catalog is ready
+    if len(ranked) >= 5000:
         for path in list(MESH_DIR.glob("*.glb")):
             try:
                 mid = int(path.stem)
@@ -741,11 +906,14 @@ def main() -> int:
     models = ranked
     for m in models:
         m.pop("_glbUrls", None)
-        if not m.get("glbZipUrl"):
-            # must have remote or local
-            pass
         if "categories" not in m:
             m["categories"] = [m.get("category") or "popular"]
+        m["summary"] = strip_html_summary(str(m.get("summary") or ""))
+        tags = m.get("tags") or []
+        if isinstance(tags, list) and len(tags) > TAGS_MAX:
+            m["tags"] = tags[:TAGS_MAX]
+        if m.get("meshPath") in (None, ""):
+            m["meshPath"] = None
 
     # Drop any still-blocked (paranoia)
     models = [
@@ -763,25 +931,65 @@ def main() -> int:
         and (m.get("meshPath") or str(m.get("glbZipUrl") or "").startswith("https://makerworld.bblmw.com/"))
     ]
 
-    # Deduplicate by id (already unique) and write
-    payload = {
-        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "count": len(models),
-        "localMeshCount": sum(1 for m in models if m.get("meshPath")),
-        "models": models,
-    }
-    if len(models) < 1000:
-        print(f"ERROR: only {len(models)} models (need >= 1000). Not overwriting outputs.", file=sys.stderr)
+    if len(models) < 5000:
+        print(f"ERROR: only {len(models)} models (need >= 5000). Not overwriting outputs.", file=sys.stderr)
         return 1
 
-    # Compact JSON keeps first paint faster on iPhone Safari
-    OUT_JSON.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
-    # Keep a tiny stub in src/data (runtime loads /public/curated-makerworld.json)
+    # Compact list catalog + separate GLB sidecar (iPhone Safari first paint)
+    glb_map: dict[str, str] = {}
+    compact_models: list[dict] = []
+    for m in models:
+        cover = str(m.get("cover") or "")
+        glb = str(m.get("glbZipUrl") or "")
+        row: dict = {
+            "id": m["id"],
+            "title": m.get("title") or "",
+            "slug": m.get("slug") or "",
+            "cover": short_cdn_url(cover),
+            "likeCount": int(m.get("likeCount") or 0),
+            "printCount": int(m.get("printCount") or 0),
+            "downloadCount": int(m.get("downloadCount") or 0),
+            "creator": m.get("creator") or "",
+            "category": m.get("category") or "popular",
+        }
+        tags = list(m.get("tags") or [])[:TAGS_MAX]
+        if tags:
+            row["tags"] = tags
+        if m.get("filaments"):
+            row["filaments"] = m["filaments"]
+        summary = strip_html_summary(str(m.get("summary") or ""))
+        if summary:
+            row["summary"] = summary
+        cats = list(dict.fromkeys(m.get("categories") or [row["category"]]))
+        if cats != [row["category"]]:
+            row["categories"] = cats
+        if m.get("meshPath"):
+            row["meshPath"] = m["meshPath"]
+        # photos + a1Mini + glbZipUrl omitted from main list JSON
+        if glb.startswith(CDN_PREFIX):
+            glb_map[str(m["id"])] = short_cdn_url(glb)
+        compact_models.append(row)
+
+    generated = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    payload = {
+        "generatedAt": generated,
+        "count": len(compact_models),
+        "localMeshCount": sum(1 for m in compact_models if m.get("meshPath")),
+        "cdn": CDN_PREFIX,
+        "glbIndex": "/curated-makerworld-glb.json",
+        "models": compact_models,
+    }
+    glb_payload = {"cdn": CDN_PREFIX, "count": len(glb_map), "u": glb_map}
+
+    OUT_JSON.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    OUT_GLB_JSON.write_text(
+        json.dumps(glb_payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8"
+    )
     LEGACY_JSON.parent.mkdir(parents=True, exist_ok=True)
     LEGACY_JSON.write_text(
         json.dumps(
             {
-                "generatedAt": payload["generatedAt"],
+                "generatedAt": generated,
                 "note": "Catalog moved to /public/curated-makerworld.json — fetched at runtime.",
                 "models": [],
             },
@@ -791,9 +999,12 @@ def main() -> int:
     )
 
     mesh_bytes = sum(p.stat().st_size for p in MESH_DIR.glob("*.glb"))
+    main_mb = OUT_JSON.stat().st_size / 1e6
+    glb_mb = OUT_GLB_JSON.stat().st_size / 1e6
     print(
-        f"Wrote {len(models)} models "
-        f"({payload['localMeshCount']} local meshes, {mesh_bytes/1e6:.1f} MB) -> {OUT_JSON}"
+        f"Wrote {len(compact_models)} models "
+        f"({payload['localMeshCount']} local meshes, {mesh_bytes/1e6:.1f} MB) -> {OUT_JSON} "
+        f"({main_mb:.2f} MB) + GLB index {glb_mb:.2f} MB"
     )
     return 0
 

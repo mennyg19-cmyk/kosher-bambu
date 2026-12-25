@@ -34,6 +34,16 @@ import {
   PACK_UA,
   safeFilename,
 } from './api/_lib/packAllowlist'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  isCloudflareChallenge,
+  parseItemHtml,
+  parseSearchHits,
+  pinshapeCategoryQuery,
+  psFetch,
+  type CleanPsHit,
+} from './api/_lib/pinshape'
 
 function sendJson(res: import('http').ServerResponse, status: number, body: unknown) {
   res.statusCode = status
@@ -426,6 +436,166 @@ export function makerworldApiPlugin(): Plugin {
             res.setHeader('Content-Disposition', `attachment; filename="${filenameParam}"`)
             res.setHeader('Access-Control-Allow-Origin', '*')
             res.end(buf)
+            return
+          }
+
+          if (url.pathname === '/api/pinshape/search') {
+            const q = (url.searchParams.get('q') || url.searchParams.get('keyword') || '').trim()
+            const category = (url.searchParams.get('category') || '').trim()
+            const filament = normalizeFilamentToken(url.searchParams.get('filament') || '')
+            const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1)
+            const perPage = Math.min(
+              Math.max(parseInt(url.searchParams.get('per_page') || '24', 10) || 24, 1),
+              40,
+            )
+            const term = q || (category ? pinshapeCategoryQuery(category) : '') || 'fidget'
+            if (isBlockedText({ query: [q, category, term].filter(Boolean).join(' ') })) {
+              sendJson(res, 200, { configured: true, blockedQuery: true, hits: [], total: 0 })
+              return
+            }
+            let curated: CleanPsHit[] = []
+            try {
+              const raw = readFileSync(
+                join(server.config.root, 'public', 'curated-pinshape.json'),
+                'utf8',
+              )
+              const data = JSON.parse(raw) as { models?: CleanPsHit[] }
+              curated = (data.models || []).filter((m) => m?.id && m.cover && m.stlUrl)
+            } catch {
+              curated = []
+            }
+            const tokens = (q || '').toLowerCase().split(/\s+/).filter(Boolean)
+            let curatedHits = curated.filter((m) => {
+              if (isBlockedText({ title: m.title, tags: m.tags, creator: m.creator })) return false
+              if (filament && !matchesFilamentFilter(m.filaments, filament)) return false
+              if (tokens.length) {
+                const hay = `${m.title} ${m.tags.join(' ')} ${m.creator}`.toLowerCase()
+                if (!tokens.every((t) => hay.includes(t))) return false
+              }
+              return true
+            })
+            const offset = (page - 1) * perPage
+            const curatedPage = curatedHits.slice(offset, offset + perPage)
+            try {
+              const searchUrl =
+                `https://pinshape.com/items?search=${encodeURIComponent(term)}` +
+                `&type=free&page=${page}`
+              const upstream = await psFetch(searchUrl)
+              const html = await upstream.text()
+              if (!upstream.ok || isCloudflareChallenge(html, upstream.status)) {
+                sendJson(res, 200, {
+                  configured: true,
+                  live: false,
+                  curatedFallback: true,
+                  total: curatedHits.length,
+                  hits: curatedPage,
+                  page,
+                  per_page: perPage,
+                })
+                return
+              }
+              const byId = new Map(curated.map((m) => [m.id, m]))
+              let hits = parseSearchHits(html).map((h) => {
+                const c = byId.get(h.id)
+                return c
+                  ? {
+                      ...h,
+                      stlUrl: c.stlUrl,
+                      stlFileId: c.stlFileId,
+                      stlFileName: c.stlFileName,
+                      tags: h.tags.length ? h.tags : c.tags,
+                      filaments: c.filaments?.length ? c.filaments : h.filaments,
+                    }
+                  : h
+              })
+              if (filament) {
+                hits = hits.filter((h) => matchesFilamentFilter(h.filaments, filament))
+              }
+              hits = hits.slice(0, perPage)
+              if (!hits.length) {
+                sendJson(res, 200, {
+                  configured: true,
+                  live: false,
+                  curatedFallback: true,
+                  total: curatedHits.length,
+                  hits: curatedPage,
+                  page,
+                  per_page: perPage,
+                })
+                return
+              }
+              sendJson(res, 200, {
+                configured: true,
+                live: true,
+                total: Math.max(hits.length + offset, curatedHits.length),
+                hits,
+                page,
+                per_page: perPage,
+              })
+            } catch {
+              sendJson(res, 200, {
+                configured: true,
+                live: false,
+                curatedFallback: true,
+                total: curatedHits.length,
+                hits: curatedPage,
+                page,
+                per_page: perPage,
+              })
+            }
+            return
+          }
+
+          if (url.pathname === '/api/pinshape/item') {
+            const id = parseInt(url.searchParams.get('id') || '', 10)
+            if (!Number.isFinite(id) || id <= 0) {
+              sendJson(res, 400, { error: 'Missing or invalid id', configured: true })
+              return
+            }
+            let curated: (CleanPsHit & { summary?: string; photos?: string[]; files?: unknown[] }) | null =
+              null
+            try {
+              const raw = readFileSync(
+                join(server.config.root, 'public', 'curated-pinshape.json'),
+                'utf8',
+              )
+              const data = JSON.parse(raw) as { models?: Array<CleanPsHit & { summary?: string }> }
+              curated = (data.models || []).find((m) => Number(m.id) === id) || null
+            } catch {
+              curated = null
+            }
+            try {
+              const slug = curated?.slug
+              const path = slug ? `/items/${id}-${slug}` : `/items/${id}`
+              const upstream = await psFetch(`https://pinshape.com${path}`)
+              const html = await upstream.text()
+              if (upstream.ok && !isCloudflareChallenge(html, upstream.status)) {
+                const clean = parseItemHtml(html, {
+                  id,
+                  slug: curated?.slug,
+                  cover: curated?.cover,
+                  creator: curated?.creator,
+                  publicUrl: curated?.publicUrl,
+                })
+                if (clean) {
+                  sendJson(res, 200, { configured: true, live: true, ...clean })
+                  return
+                }
+              }
+            } catch {
+              /* curated fallback */
+            }
+            if (curated) {
+              sendJson(res, 200, {
+                configured: true,
+                live: false,
+                curatedFallback: true,
+                ...curated,
+                source: 'pinshape',
+              })
+              return
+            }
+            sendJson(res, 404, { error: 'Not found', configured: true })
             return
           }
 

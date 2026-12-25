@@ -4,6 +4,9 @@
  *
  * Intentionally NOT blocked: dummy, fake, toy, replica, prop, phone, iphone, mockup
  * (toy/dummy phone models are kid-safe catalog content).
+ *
+ * Toy-gun exception: gun/guns/pistol/shoot/shooter allowed with kid-toy context
+ * (see src/lib/keywordFilter.ts) when no other blocked keyword is present.
  */
 export const DEFAULT_BLOCKED_KEYWORDS: string[] = [
   // Profanity / crude
@@ -83,10 +86,7 @@ export const DEFAULT_BLOCKED_KEYWORDS: string[] = [
   'bust',
   'figurine nude',
   'female torso',
-  // Violence / weapons
-  'gun',
-  'guns',
-  'pistol',
+  // Violence / weapons (hard — always blocked)
   'rifle',
   'shotgun',
   'firearm',
@@ -117,13 +117,24 @@ export const DEFAULT_BLOCKED_KEYWORDS: string[] = [
   'torture',
   'violence',
   'violent',
-  'shoot',
-  'shooter',
   'stab',
   'stabbing',
   'warhead',
   'missile',
   'tank-gun',
+  // Real firearms / accessories (always blocked)
+  'glock',
+  'ar15',
+  'ak47',
+  'silencer',
+  'suppressor',
+  '9mm',
+  // Toy-ambiguous (blocked unless kid-toy context — see keywordFilter)
+  'gun',
+  'guns',
+  'pistol',
+  'shoot',
+  'shooter',
   // Scary / horror
   'horror',
   'scary',

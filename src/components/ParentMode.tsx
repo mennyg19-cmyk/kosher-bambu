@@ -154,10 +154,24 @@ function LiveSourcesTab({ curatedCount }: { curatedCount: number }) {
       </div>
 
       <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <p className="font-bold text-bambu-ink">Curated MakerWorld catalog</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-bold text-bambu-ink">Pinshape</p>
+          <StatusPill on={true} />
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-bambu-muted">
+          Curated free STLs from pinshape.com (no API token). Live HTML search is attempted via{' '}
+          <code className="text-xs">/api/pinshape/search</code>; Cloudflare often blocks datacenter
+          IPs, so the curated pack is the reliable browse path. Viewer STLs use{' '}
+          <code className="text-xs">pinshape.com/stl/file/&lt;id&gt;</code> (CORS *) for iPhone
+          preview and Share Sheet.
+        </p>
+      </div>
+
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <p className="font-bold text-bambu-ink">Curated catalogs</p>
         <p className="mt-1 text-sm text-bambu-muted">
           {curatedCount > 0
-            ? `${curatedCount.toLocaleString()} kid-safe models (MakerWorld + NASA + Smithsonian packs)`
+            ? `${curatedCount.toLocaleString()} kid-safe MakerWorld models (+ NASA, Smithsonian, Pinshape packs)`
             : 'Catalog still loading…'}
         </p>
       </div>
