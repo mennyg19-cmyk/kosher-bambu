@@ -64,6 +64,14 @@ function textMatchesKeyword(text, keyword) {
   return tokens.some((t) => re.test(t))
 }
 
+const fs = await import('fs')
+const blocklistTs = fs.readFileSync(new URL('../api/_lib/blocklist.ts', import.meta.url), 'utf8')
+const start = blocklistTs.indexOf('SERVER_BLOCKED_KEYWORDS')
+const bracket = blocklistTs.indexOf('[', start)
+const end = blocklistTs.indexOf(']', bracket)
+const chunk = blocklistTs.slice(bracket, end + 1)
+const SERVER_KEYWORDS = [...chunk.matchAll(/'([^']+)'|"([^"]+)"/g)].map((m) => m[1] || m[2])
+
 const cases = [
   ['pencil cup', 'pen', false],
   ['pencil', 'pen', false],
@@ -78,6 +86,26 @@ const cases = [
   ['s3xy model', 'sexy', true],
 ]
 
+/** Queries that must never be blocked (toy / dummy phone catalog). */
+const allowQueries = [
+  'dummy',
+  'fake',
+  'toy',
+  'replica',
+  'prop',
+  'phone',
+  'iphone',
+  'mockup',
+  'dummy iphone',
+  'fake iphone',
+  'toy iphone',
+  'iphone 16 dummy',
+  'iphone 15 dummy',
+  'iphone 17 dummy',
+  'iphone mockup',
+  'Dummy iPhone Model',
+]
+
 let failed = 0
 for (const [text, kw, expect] of cases) {
   const got = textMatchesKeyword(text, kw)
@@ -88,6 +116,16 @@ for (const [text, kw, expect] of cases) {
     console.log(`OK: "${text}" ~ "${kw}" => ${got}`)
   }
 }
+for (const q of allowQueries) {
+  const hit = SERVER_KEYWORDS.find((kw) => textMatchesKeyword(q, kw))
+  if (hit) {
+    failed++
+    console.error(`FAIL: allow-query ${JSON.stringify(q)} blocked by ${JSON.stringify(hit)}`)
+  } else {
+    console.log(`OK: allow-query ${JSON.stringify(q)} not blocked`)
+  }
+}
+
 if (failed) {
   console.error(`\n${failed} failed`)
   process.exit(1)

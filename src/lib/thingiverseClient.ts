@@ -5,6 +5,7 @@ export interface TvCatalogHit {
   creator: string
   likeCount: number
   tags: string[]
+  filaments?: string[]
   source: 'thingiverse'
 }
 
@@ -49,6 +50,7 @@ export function tvModelKey(id: number | string): string {
 export async function searchThingiverse(opts: {
   q?: string
   category?: string
+  filament?: string
   sort?: string
   page?: number
   per_page?: number
@@ -57,6 +59,7 @@ export async function searchThingiverse(opts: {
   const params = new URLSearchParams()
   if (opts.q) params.set('q', opts.q)
   if (opts.category) params.set('category', opts.category)
+  if (opts.filament && opts.filament !== 'All') params.set('filament', opts.filament)
   params.set('sort', opts.sort ?? 'popular')
   params.set('page', String(opts.page ?? 1))
   params.set('per_page', String(opts.per_page ?? 24))

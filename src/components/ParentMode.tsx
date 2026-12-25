@@ -7,6 +7,7 @@ import { parse3mfBounds } from '../lib/parse3mf'
 import { createPinRecord, isValidPinFormat, verifyPin } from '../lib/pin'
 import * as db from '../lib/db'
 import { BedFitBadge } from './BedFitBadge'
+import { HowToPrint } from './HowToPrint'
 
 type Tab = 'library' | 'upload' | 'keywords' | 'printer' | 'pin' | 'hidden' | 'sources'
 
@@ -64,7 +65,7 @@ export function ParentMode(props: Props) {
             ['upload', 'Upload'],
             ['keywords', 'Keywords'],
             ['sources', 'Live Sources'],
-            ['printer', 'Printer'],
+            ['printer', 'How to Print'],
             ['pin', 'PIN'],
           ] as const
         ).map(([id, label]) => (
@@ -87,7 +88,7 @@ export function ParentMode(props: Props) {
         {tab === 'upload' && <UploadTab {...props} />}
         {tab === 'keywords' && <KeywordsTab {...props} />}
         {tab === 'sources' && <LiveSourcesTab curatedCount={props.curatedCount ?? 0} />}
-        {tab === 'printer' && <PrinterGuide />}
+        {tab === 'printer' && <HowToPrint embedded />}
         {tab === 'pin' && (
           <ChangePinTab pinRecord={props.pinRecord} onPinChanged={props.onPinChanged} />
         )}
@@ -222,11 +223,14 @@ function LibraryTab({
     e.preventDefault()
     if (!editing) return
     const fd = new FormData(e.currentTarget)
+    const filaments = fd.getAll('filaments').map(String).filter(Boolean)
+    const filament = filaments[0] || String(fd.get('filament') || 'PLA').trim() || 'PLA'
     const patch = {
       title: String(fd.get('title') || '').trim(),
       category: String(fd.get('category') || '').trim(),
       description: String(fd.get('description') || '').trim(),
-      filament: String(fd.get('filament') || 'PLA').trim(),
+      filament,
+      filaments: filaments.length ? filaments : [filament],
       tags: String(fd.get('tags') || '')
         .split(',')
         .map((t) => t.trim())
@@ -337,17 +341,34 @@ function LibraryTab({
                 className="mt-1 w-full rounded-xl border border-bambu-line bg-bambu-bg px-3 py-2"
               />
             </label>
-            <label className="mt-3 block text-xs font-semibold uppercase text-bambu-muted">
-              Filament
-              <select
-                name="filament"
-                defaultValue={editing.filament}
-                className="mt-1 h-11 w-full rounded-xl border border-bambu-line bg-bambu-bg px-3"
-              >
-                <option value="PLA">PLA</option>
-                <option value="PETG">PETG</option>
-              </select>
-            </label>
+            <fieldset className="mt-3">
+              <legend className="text-xs font-semibold uppercase text-bambu-muted">
+                Recommended filament
+              </legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {(['PLA', 'PETG', 'TPU'] as const).map((f) => {
+                  const selected = new Set(
+                    editing.filaments?.length
+                      ? editing.filaments
+                      : [editing.filament || 'PLA'],
+                  )
+                  return (
+                    <label
+                      key={f}
+                      className="flex items-center gap-1.5 rounded-full bg-bambu-bg px-3 py-2 text-sm font-semibold text-bambu-ink"
+                    >
+                      <input
+                        type="checkbox"
+                        name="filaments"
+                        value={f}
+                        defaultChecked={selected.has(f)}
+                      />
+                      {f}
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
             <Field
               name="tags"
               label="Tags (comma-separated)"
@@ -421,7 +442,8 @@ function UploadTab({ addCustomModel, keywords }: Props) {
     const title = String(fd.get('title') || '').trim()
     const category = String(fd.get('category') || 'Custom').trim()
     const description = String(fd.get('description') || '').trim()
-    const filament = String(fd.get('filament') || 'PLA').trim()
+    const filaments = fd.getAll('filaments').map(String).filter(Boolean)
+    const filament = filaments[0] || 'PLA'
     const tags = String(fd.get('tags') || '')
       .split(',')
       .map((t) => t.trim())
@@ -450,6 +472,7 @@ function UploadTab({ addCustomModel, keywords }: Props) {
       description: description || 'Custom model added in Parent Mode.',
       tags,
       filament,
+      filaments: filaments.length ? filaments : ['PLA', 'PETG'],
       dimensions: { width, depth, height },
       printTime: '~estimate after slicing',
       filamentWeight: '~see slicer',
@@ -510,17 +533,27 @@ function UploadTab({ addCustomModel, keywords }: Props) {
               className="mt-1 w-full rounded-xl border border-bambu-line bg-white px-3 py-2"
             />
           </label>
-          <label className="block text-xs font-semibold uppercase text-bambu-muted">
-            Filament
-            <select
-              name="filament"
-              defaultValue="PLA"
-              className="mt-1 h-11 w-full rounded-xl border border-bambu-line bg-white px-3"
-            >
-              <option value="PLA">PLA</option>
-              <option value="PETG">PETG</option>
-            </select>
-          </label>
+          <fieldset>
+            <legend className="text-xs font-semibold uppercase text-bambu-muted">
+              Recommended filament
+            </legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(['PLA', 'PETG', 'TPU'] as const).map((f) => (
+                <label
+                  key={f}
+                  className="flex items-center gap-1.5 rounded-full bg-bambu-bg px-3 py-2 text-sm font-semibold text-bambu-ink"
+                >
+                  <input
+                    type="checkbox"
+                    name="filaments"
+                    value={f}
+                    defaultChecked={f === 'PLA' || f === 'PETG'}
+                  />
+                  {f}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <Field name="tags" label="Tags (comma-separated)" defaultValue="" />
           <div className="grid grid-cols-3 gap-2">
             <Field
@@ -633,46 +666,6 @@ function KeywordsTab({ keywords, saveKeywords, resetKeywords }: Props) {
           </li>
         ))}
       </ul>
-    </div>
-  )
-}
-
-function PrinterGuide() {
-  const steps = [
-    {
-      title: 'Enable LAN Only Mode',
-      body: 'On the A1 mini touchscreen: Settings → Network → turn on LAN Only Mode. The printer will show its local IP address.',
-    },
-    {
-      title: 'Enable Developer Mode',
-      body: 'On the printer: Settings → Device → Developer Mode (or Lan Mode / Dev options depending on firmware). Confirm when prompted so LAN apps can connect.',
-    },
-    {
-      title: 'Find IP & Access Code',
-      body: 'Note the printer IP (e.g. 192.168.x.x) and the Access Code shown under Network / LAN. You will enter both in the iPhone bridge app.',
-    },
-    {
-      title: 'Connect with 3D Printer Companion',
-      body: 'Install 3D Printer Companion on your iPhone. Add your A1 mini with the IP and Access Code. From Kosher Bambu, tap Send to Printer and choose 3D Printer Companion in the Share Sheet — it can slice .stl files and print over LAN.',
-    },
-    {
-      title: 'Or use BamBuddy for pre-sliced files',
-      body: 'BamBuddy works well with pre-sliced .3mf / .gcode. Share from Kosher Bambu into BamBuddy, then send the job over the same LAN connection.',
-    },
-  ]
-  return (
-    <div className="flex flex-col gap-3">
-      <h2 className="text-base font-bold text-bambu-ink">A1 mini LAN setup</h2>
-      <p className="text-sm text-bambu-muted">
-        Kosher Bambu stays offline-first. Printing uses your iPhone’s LAN bridge app — no cloud account required.
-      </p>
-      {steps.map((s, i) => (
-        <div key={s.title} className="rounded-2xl bg-white p-4 shadow-sm">
-          <p className="text-xs font-bold uppercase tracking-wide text-bambu-green">Step {i + 1}</p>
-          <h3 className="mt-1 font-bold text-bambu-ink">{s.title}</h3>
-          <p className="mt-1 text-sm leading-relaxed text-bambu-ink/80">{s.body}</p>
-        </div>
-      ))}
     </div>
   )
 }

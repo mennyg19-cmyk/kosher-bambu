@@ -894,6 +894,11 @@ def main() -> None:
             "description": spec["description"],
             "tags": spec["tags"],
             "filament": spec["filament"],
+            "filaments": (
+                ["TPU"]
+                if "TPU" in str(spec["filament"]).upper()
+                else ["PLA", "PETG"]
+            ),
             "dimensions": {"width": w, "depth": d, "height": h},
             "printTime": time_str,
             "filamentWeight": weight,

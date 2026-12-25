@@ -1,6 +1,10 @@
 /**
  * Server-side first-line kid-safe blocklist for MakerWorld proxy routes.
  * Keep in sync with src/data/defaultBlocklist.ts (Parent Mode edits apply client-side only).
+ *
+ * Intentionally NOT blocked (toy/dummy phone searches must work):
+ * dummy, fake, toy, replica, prop, phone, iphone, mockup — matching is token-based,
+ * not substring, so these also must not appear as blocked stems that would match them.
  */
 export const SERVER_BLOCKED_KEYWORDS: string[] = [
   // Profanity / crude

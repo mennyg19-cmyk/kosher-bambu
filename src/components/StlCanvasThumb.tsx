@@ -43,7 +43,9 @@ export function StlCanvasThumb({
   }, [url, color, src])
 
   if (src) {
-    return <img src={src} alt="" className={className} draggable={false} />
+    return (
+      <img src={src} alt="" className={className} loading="lazy" decoding="async" draggable={false} />
+    )
   }
   return (
     <div

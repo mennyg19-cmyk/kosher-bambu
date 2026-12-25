@@ -8,6 +8,7 @@ import {
 import { shareOrDownloadFile } from '../lib/shareFile'
 import { A1_MINI_BED_MM, FILAMENT_COLORS } from '../types'
 import { stripHtml } from '../lib/makerworldClient'
+import { GifSafeImage } from './GifSafeImage'
 
 const ModelViewer = lazy(() => import('./ModelViewer').then((m) => ({ default: m.ModelViewer })))
 
@@ -189,11 +190,12 @@ export function TvModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
               <div className="overflow-hidden rounded-3xl bg-[#f3f7f4] shadow-inner">
                 {photos.length > 0 ? (
                   <>
-                    <img
+                    <GifSafeImage
                       src={photos[photoIdx] ?? photos[0]}
                       alt={hit.title}
+                      loading="eager"
                       className="aspect-[4/5] w-full object-cover"
-                      referrerPolicy="no-referrer"
+                      posterCandidates={photos}
                     />
                     {photos.length > 1 && (
                       <div className="flex gap-2 overflow-x-auto px-3 py-3 scrollbar-none">
@@ -202,11 +204,17 @@ export function TvModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
                             key={`${i}-${p}`}
                             type="button"
                             onClick={() => setPhotoIdx(i)}
-                            className={`h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 ${
+                            className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 ${
                               i === photoIdx ? 'border-bambu-green' : 'border-transparent'
                             }`}
                           >
-                            <img src={p} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+                            <GifSafeImage
+                              src={p}
+                              alt=""
+                              className="h-full w-full object-cover"
+                              posterCandidates={photos}
+                              interactive={false}
+                            />
                           </button>
                         ))}
                       </div>

@@ -81,6 +81,11 @@ EXTRA_QUERIES = [
     ("vehicles", "airplane model pla"),
     ("desk", "pencil holder organizer"),
     ("desk", "phone stand desk"),
+    ("toys", "dummy iphone"),
+    ("toys", "fake iphone kids toy"),
+    ("toys", "iphone 16 dummy"),
+    ("toys", "iphone 15 dummy"),
+    ("toys", "toy smartphone pretend"),
     ("desk", "cable management clip"),
     ("clips", "bag clip print"),
     ("clips", "hook wall hanging"),
@@ -276,6 +281,37 @@ def format_duration(seconds: int) -> str:
     return f"~{h}h {m}m"
 
 
+def normalize_filaments(
+    explicit: str,
+    title: str = "",
+    summary: str = "",
+    tags: list[str] | None = None,
+) -> list[str]:
+    """Normalize to PLA / PETG / TPU for catalog filters."""
+    import re
+
+    blob = " ".join([explicit or "", title or "", summary or "", " ".join(tags or [])])
+    found: list[str] = []
+    for label, pat in (
+        ("TPU", re.compile(r"\btpu\b|thermoplastic\s*polyurethane|\bflex(ible)?\b", re.I)),
+        ("PETG", re.compile(r"\bpetg\b", re.I)),
+        ("PLA", re.compile(r"\bpla\b", re.I)),
+    ):
+        if pat.search(blob) and label not in found:
+            found.append(label)
+    if found:
+        if found == ["TPU"]:
+            return ["TPU"]
+        if "TPU" in found:
+            return found
+        # Mentions rigid types — also allow the other common rigid option on A1 mini
+        for extra in ("PLA", "PETG"):
+            if extra not in found:
+                found.append(extra)
+        return [t for t in ("PLA", "PETG", "TPU") if t in found]
+    return ["PLA", "PETG"]
+
+
 def extract_design(raw: dict, category: str) -> dict | None:
     if raw.get("nsfw") is True:
         return None
@@ -349,6 +385,9 @@ def extract_design(raw: dict, category: str) -> dict | None:
     if not glb_candidates:
         return None
 
+    filament_label = " / ".join(sorted(filament_types)) if filament_types else "PLA"
+    filaments = normalize_filaments(filament_label, title, summary, tags)
+
     return {
         "id": int(raw["id"]),
         "title": title,
@@ -367,10 +406,11 @@ def extract_design(raw: dict, category: str) -> dict | None:
             "printTime": format_duration(print_s),
             "printTimeSeconds": print_s,
             "weightGrams": weight,
-            "filament": " / ".join(sorted(filament_types)) if filament_types else "PLA",
+            "filament": filament_label,
             "filamentColors": colors,
             "plateCount": plates_n,
         },
+        "filaments": filaments,
         "meshPath": None,
         "glbZipUrl": glb_candidates[0],
         "_glbUrls": glb_candidates,

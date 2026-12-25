@@ -21,7 +21,11 @@
     "filamentWeight": "~12 g",
     "filePath": "/models/spinning-top.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "hex-fidget-ring",
@@ -45,7 +49,11 @@
     "filamentWeight": "~5 g",
     "filePath": "/models/hex-fidget-ring.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "mini-rocket",
@@ -69,7 +77,11 @@
     "filamentWeight": "~16 g",
     "filePath": "/models/mini-rocket.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "hex-pencil-cup",
@@ -93,7 +105,11 @@
     "filamentWeight": "~126 g",
     "filePath": "/models/hex-pencil-cup.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PETG",
+      "PLA"
+    ]
   },
   {
     "id": "cable-clip-comb",
@@ -117,7 +133,11 @@
     "filamentWeight": "~6 g",
     "filePath": "/models/cable-clip-comb.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PETG",
+      "PLA"
+    ]
   },
   {
     "id": "mini-catchall-tray",
@@ -141,7 +161,11 @@
     "filamentWeight": "~18 g",
     "filePath": "/models/mini-catchall-tray.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "six-sided-dice",
@@ -165,7 +189,11 @@
     "filamentWeight": "~2 g",
     "filePath": "/models/six-sided-dice.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "mini-chess-rook",
@@ -189,7 +217,11 @@
     "filamentWeight": "~9 g",
     "filePath": "/models/mini-chess-rook.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "tic-tac-toe",
@@ -213,7 +245,11 @@
     "filamentWeight": "~16 g",
     "filePath": "/models/tic-tac-toe.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "toy-race-car",
@@ -237,7 +273,11 @@
     "filamentWeight": "~10 g",
     "filePath": "/models/toy-race-car.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "mini-sailboat",
@@ -261,7 +301,11 @@
     "filamentWeight": "~17 g",
     "filePath": "/models/mini-sailboat.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "little-castle-tower",
@@ -285,7 +329,11 @@
     "filamentWeight": "~31 g",
     "filePath": "/models/little-castle-tower.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   },
   {
     "id": "iphone-desk-stand",
@@ -309,7 +357,11 @@
     "filamentWeight": "~54 g",
     "filePath": "/models/iphone-desk-stand.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PETG",
+      "PLA"
+    ]
   },
   {
     "id": "bag-clip",
@@ -333,7 +385,11 @@
     "filamentWeight": "~5 g",
     "filePath": "/models/bag-clip.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PETG",
+      "PLA"
+    ]
   },
   {
     "id": "bookmark-clip",
@@ -357,6 +413,10 @@
     "filamentWeight": "~3 g",
     "filePath": "/models/bookmark-clip.stl",
     "fileType": "stl",
-    "source": "starter"
+    "source": "starter",
+    "filaments": [
+      "PLA",
+      "PETG"
+    ]
   }
 ]

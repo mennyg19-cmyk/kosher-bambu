@@ -1,4 +1,5 @@
 import { isBlockedText } from './blocklist.js'
+import { resolveFilaments, type FilamentType } from './filaments.js'
 
 export const TV_API = 'https://api.thingiverse.com'
 export const TV_HOST_ALLOWLIST = new Set(['cdn.thingiverse.com', 'api.thingiverse.com'])
@@ -36,6 +37,7 @@ export interface CleanTvHit {
   creator: string
   likeCount: number
   tags: string[]
+  filaments: FilamentType[]
   source: 'thingiverse'
 }
 
@@ -64,13 +66,19 @@ export function toCleanTvHit(hit: TvSearchHit): CleanTvHit | null {
   if (!isSafeTvHit(hit)) return null
   const cover = hit.preview_image || hit.thumbnail || ''
   if (!cover) return null
+  const tags = tagNames(hit.tags)
   return {
     id: hit.id,
     title: hit.name,
     cover,
     creator: hit.creator?.name ?? '',
     likeCount: hit.like_count ?? 0,
-    tags: tagNames(hit.tags),
+    tags,
+    filaments: resolveFilaments({
+      title: hit.name,
+      summary: hit.description,
+      tags,
+    }),
     source: 'thingiverse',
   }
 }
