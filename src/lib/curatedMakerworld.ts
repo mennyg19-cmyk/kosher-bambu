@@ -1,4 +1,5 @@
 import { isBlockedContent } from './keywordFilter'
+import { matchesFilamentFilter, resolveFilaments, type FilamentFilter } from './filaments'
 import type { MwCatalogHit, MwDesignDetail } from './makerworldClient'
 import { mwModelKey } from './makerworldClient'
 
@@ -9,6 +10,7 @@ export interface CuratedMwModel extends MwCatalogHit {
   categories: string[]
   a1MiniCompatible: boolean
   a1Mini: MwDesignDetail['a1Mini']
+  filaments?: string[]
   /** Local fallback mesh under /mw-meshes/ for top popular models */
   meshPath?: string | null
   /** Remote makerworld.bblmw.com GLB zip (proxied via /api/makerworld/glb) */
@@ -57,7 +59,24 @@ export function getCuratedModel(id: number): CuratedMwModel | undefined {
   return curatedModelsSync().find((m) => m.id === id)
 }
 
+export function modelFilaments(model: {
+  filaments?: string[]
+  a1Mini?: { filament?: string } | null
+  title?: string
+  summary?: string
+  tags?: string[]
+}): string[] {
+  if (model.filaments?.length) return model.filaments
+  return resolveFilaments({
+    explicit: model.a1Mini?.filament,
+    title: model.title,
+    summary: model.summary,
+    tags: model.tags,
+  })
+}
+
 export function curatedToDetail(model: CuratedMwModel): MwDesignDetail {
+  const filaments = modelFilaments(model)
   return {
     id: model.id,
     title: model.title,
@@ -71,6 +90,7 @@ export function curatedToDetail(model: CuratedMwModel): MwDesignDetail {
     tags: model.tags,
     a1MiniCompatible: model.a1MiniCompatible,
     a1Mini: model.a1Mini,
+    filaments,
     glbZipUrl: model.glbZipUrl ?? null,
   }
 }
@@ -78,6 +98,7 @@ export function curatedToDetail(model: CuratedMwModel): MwDesignDetail {
 export function filterCurated(opts: {
   category?: string
   query?: string
+  filament?: FilamentFilter | string
   keywords: string[]
   hiddenIds: string[]
   models?: CuratedMwModel[]
@@ -101,9 +122,16 @@ export function filterCurated(opts: {
       const cats = m.categories?.length ? m.categories : [m.category]
       if (!cats.includes(cat) && m.category !== cat) return false
     }
+    if (!matchesFilamentFilter(modelFilaments(m), opts.filament)) return false
     if (q) {
       const hay = `${m.title} ${m.summary} ${m.tags.join(' ')} ${m.creator}`.toLowerCase()
-      if (!hay.includes(q)) return false
+      // Multi-word: require every token (so "dummy iphone" matches title/tags split across fields)
+      const tokens = q.split(/\s+/).filter(Boolean)
+      if (tokens.length > 1) {
+        if (!tokens.every((t) => hay.includes(t))) return false
+      } else if (!hay.includes(q)) {
+        return false
+      }
     }
     return true
   })

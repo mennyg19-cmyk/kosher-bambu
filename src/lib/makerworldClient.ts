@@ -8,6 +8,8 @@ export interface MwCatalogHit {
   downloadCount: number
   tags: string[]
   creator: string
+  /** Normalized filament types (PLA / PETG / TPU) when known. */
+  filaments?: string[]
 }
 
 export interface MwSearchResponse {
@@ -41,6 +43,7 @@ export interface MwDesignDetail {
     filamentColors: string[]
     plateCount: number
   } | null
+  filaments?: string[]
   glbZipUrl: string | null
 }
 
@@ -94,6 +97,7 @@ export function stripHtml(html: string): string {
 export async function searchMakerWorld(opts: {
   keyword?: string
   category?: string
+  filament?: string
   limit?: number
   offset?: number
   signal?: AbortSignal
@@ -104,6 +108,7 @@ export async function searchMakerWorld(opts: {
     params.set('q', opts.keyword)
   }
   if (opts.category) params.set('category', opts.category)
+  if (opts.filament && opts.filament !== 'All') params.set('filament', opts.filament)
   params.set('limit', String(opts.limit ?? 24))
   params.set('offset', String(opts.offset ?? 0))
   const res = await fetch(`/api/makerworld/search?${params}`, { signal: opts.signal })

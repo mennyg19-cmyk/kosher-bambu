@@ -1,6 +1,11 @@
 import { isBlockedText } from '../_lib/blocklist.js'
 import { jsonResponse, optionsResponse } from '../_lib/edgeHttp.js'
 import {
+  matchesFilamentFilter,
+  normalizeFilamentToken,
+  thingiverseTermWithFilament,
+} from '../_lib/filaments.js'
+import {
   getThingiverseToken,
   toCleanTvHit,
   tvAuthHeaders,
@@ -11,7 +16,7 @@ import {
 export const config = { runtime: 'edge' }
 
 /**
- * GET /api/thingiverse/search?q=&category=&sort=popular&page=1&per_page=24
+ * GET /api/thingiverse/search?q=&category=&filament=&sort=popular&page=1&per_page=24
  */
 export default async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return optionsResponse()
@@ -26,6 +31,8 @@ export default async function handler(req: Request): Promise<Response> {
     const url = new URL(req.url)
     const q = (url.searchParams.get('q') || url.searchParams.get('keyword') || '').trim()
     const category = (url.searchParams.get('category') || '').trim()
+    const filamentRaw = (url.searchParams.get('filament') || '').trim()
+    const filament = normalizeFilamentToken(filamentRaw)
     const sort = (url.searchParams.get('sort') || 'popular').trim()
     const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1)
     const perPage = Math.min(
@@ -33,13 +40,14 @@ export default async function handler(req: Request): Promise<Response> {
       40,
     )
 
-    const queryBlob = [q, category].filter(Boolean).join(' ')
+    const queryBlob = [q, category, filament || ''].filter(Boolean).join(' ')
     if (queryBlob && isBlockedText({ query: queryBlob })) {
       return jsonResponse(200, { configured: true, blockedQuery: true, hits: [], total: 0 })
     }
 
     // Thingiverse search: /search/{term} or /things when empty
-    const term = q || category || 'kids toy'
+    const baseTerm = q || category || 'kids toy'
+    const term = thingiverseTermWithFilament(baseTerm, filament)
     if (isBlockedText({ query: term })) {
       return jsonResponse(200, { configured: true, blockedQuery: true, hits: [], total: 0 })
     }
@@ -78,10 +86,14 @@ export default async function handler(req: Request): Promise<Response> {
           ? (data as unknown as TvSearchHit[])
           : []
 
-    const hits = raw
+    let hits = raw
       .map(toCleanTvHit)
       .filter((h): h is NonNullable<typeof h> => h !== null)
-      .slice(0, perPage)
+
+    if (filament) {
+      hits = hits.filter((h) => matchesFilamentFilter(h.filaments, filament))
+    }
+    hits = hits.slice(0, perPage)
 
     return jsonResponse(
       200,
@@ -93,6 +105,7 @@ export default async function handler(req: Request): Promise<Response> {
         per_page: perPage,
         q: term,
         category,
+        filament: filament || undefined,
         sort,
       },
       { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' },

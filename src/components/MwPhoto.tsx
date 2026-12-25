@@ -1,24 +1,37 @@
-/** MakerWorld CDN photos — load directly with no-referrer (no image proxy needed). */
+import type { ReactNode } from 'react'
+import { GifSafeImage } from './GifSafeImage'
+
+/** MakerWorld CDN photos — GIF-safe, lazy, no-referrer (no image proxy needed). */
 export function MwPhoto({
   src,
   alt,
   className,
   loading = 'lazy',
+  posterCandidates,
+  interactive = true,
+  onActivate,
+  children,
 }: {
   src: string
   alt: string
   className?: string
   loading?: 'lazy' | 'eager'
+  posterCandidates?: Array<string | null | undefined> | null
+  interactive?: boolean
+  onActivate?: () => void
+  children?: ReactNode
 }) {
   return (
-    <img
+    <GifSafeImage
       src={src}
       alt={alt}
-      loading={loading}
-      decoding="async"
-      referrerPolicy="no-referrer"
       className={className}
-      draggable={false}
-    />
+      loading={loading}
+      posterCandidates={posterCandidates}
+      interactive={interactive}
+      onActivate={onActivate}
+    >
+      {children}
+    </GifSafeImage>
   )
 }

@@ -1,4 +1,5 @@
 import { isBlockedText } from './blocklist.js'
+import { resolveFilaments, type FilamentType } from './filaments.js'
 
 export const MW_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
@@ -36,6 +37,8 @@ export interface CleanSearchHit {
   downloadCount: number
   tags: string[]
   creator: string
+  /** Normalized filament types for catalog filtering (PLA / PETG / TPU). */
+  filaments: FilamentType[]
 }
 
 export function pickCover(hit: MwSearchHit): string {
@@ -62,6 +65,7 @@ export function toCleanHit(hit: MwSearchHit): CleanSearchHit | null {
   if (!isSafeSearchHit(hit)) return null
   const cover = pickCover(hit)
   if (!cover) return null
+  const tags = Array.isArray(hit.tags) ? hit.tags.map(String) : []
   return {
     id: hit.id,
     title: hit.title,
@@ -70,8 +74,9 @@ export function toCleanHit(hit: MwSearchHit): CleanSearchHit | null {
     likeCount: hit.likeCount ?? 0,
     printCount: hit.printCount ?? 0,
     downloadCount: hit.downloadCount ?? 0,
-    tags: Array.isArray(hit.tags) ? hit.tags.map(String) : [],
+    tags,
     creator: hit.designCreator?.name ?? '',
+    filaments: resolveFilaments({ title: hit.title, tags }),
   }
 }
 
@@ -143,6 +148,8 @@ export interface CleanDesign {
     filamentColors: string[]
     plateCount: number
   } | null
+  /** Normalized filament types for catalog filtering (PLA / PETG / TPU). */
+  filaments: FilamentType[]
   glbZipUrl: string | null
 }
 
@@ -230,6 +237,12 @@ export function cleanDesignPayload(raw: Record<string, unknown>): CleanDesign | 
     null
 
   const a1MiniCompatible = scored.some((s) => s.a1)
+  const filaments = resolveFilaments({
+    explicit: preferred?.filament,
+    title,
+    summary,
+    tags,
+  })
 
   return {
     id,
@@ -253,6 +266,7 @@ export function cleanDesignPayload(raw: Record<string, unknown>): CleanDesign | 
           plateCount: preferred.plateCount,
         }
       : null,
+    filaments,
     glbZipUrl: preferred?.glbZipUrl ?? null,
   }
 }

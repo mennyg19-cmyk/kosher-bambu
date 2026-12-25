@@ -1,4 +1,10 @@
-/** Built-in kid-safe keyword blocklist. Editable in Parent Mode; persisted locally. */
+/**
+ * Built-in kid-safe keyword blocklist. Editable in Parent Mode; persisted locally.
+ * Keep in sync with api/_lib/blocklist.ts.
+ *
+ * Intentionally NOT blocked: dummy, fake, toy, replica, prop, phone, iphone, mockup
+ * (toy/dummy phone models are kid-safe catalog content).
+ */
 export const DEFAULT_BLOCKED_KEYWORDS: string[] = [
   // Profanity / crude
   'fuck',

@@ -17,8 +17,15 @@ import {
   filterCurated,
   loadCuratedCatalog,
   mergeHits,
+  modelFilaments,
   type CuratedMwModel,
 } from './lib/curatedMakerworld'
+import {
+  FILAMENT_FILTERS,
+  matchesFilamentFilter,
+  resolveFilaments,
+  type FilamentFilter,
+} from './lib/filaments'
 import {
   searchThingiverse,
   thingiverseCategoryQuery,
@@ -33,6 +40,7 @@ import { TvModelCard } from './components/TvModelCard'
 import { TvModelDetail } from './components/TvModelDetail'
 import { ParentPinGate } from './components/ParentPinGate'
 import { ParentMode } from './components/ParentMode'
+import { HowToPrint } from './components/HowToPrint'
 
 const PAGE_SIZE = 24
 
@@ -41,6 +49,7 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [category, setCategory] = useState<BrowseCategoryId>('popular')
+  const [filament, setFilament] = useState<FilamentFilter>('All')
   const [source, setSource] = useState<CatalogSource>('all')
   const [selectedLocal, setSelectedLocal] = useState<ModelRecord | null>(null)
   const [selectedMw, setSelectedMw] = useState<MwCatalogHit | null>(null)
@@ -50,6 +59,7 @@ export default function App() {
   const [parentOpen, setParentOpen] = useState(false)
   /** Stays true after PIN until Parent Mode is locked — enables Hide on live cards. */
   const [parentUnlocked, setParentUnlocked] = useState(false)
+  const [howToPrintOpen, setHowToPrintOpen] = useState(false)
   const [blockedSearch, setBlockedSearch] = useState(false)
 
   const [curatedReady, setCuratedReady] = useState(false)
@@ -92,17 +102,23 @@ export default function App() {
     }
     let list = lib.kidVisibleModels
     if (q) {
-      const n = q.toLowerCase()
-      list = list.filter(
-        (m) =>
-          m.title.toLowerCase().includes(n) ||
-          m.description.toLowerCase().includes(n) ||
-          m.tags.some((t) => t.toLowerCase().includes(n)) ||
-          m.category.toLowerCase().includes(n),
-      )
+      const tokens = q.toLowerCase().split(/\s+/).filter(Boolean)
+      list = list.filter((m) => {
+        const hay =
+          `${m.title} ${m.description} ${m.tags.join(' ')} ${m.category}`.toLowerCase()
+        return tokens.every((t) => hay.includes(t))
+      })
     }
+    list = list.filter((m) =>
+      matchesFilamentFilter(
+        m.filaments?.length
+          ? m.filaments
+          : resolveFilaments({ explicit: m.filament, title: m.title, tags: m.tags }),
+        filament,
+      ),
+    )
     return { models: list, blocked: false }
-  }, [lib.kidVisibleModels, lib.keywords, debouncedQuery])
+  }, [lib.kidVisibleModels, lib.keywords, debouncedQuery, filament])
 
   const filterHits = useCallback(
     (hits: MwCatalogHit[]) => {
@@ -121,10 +137,18 @@ export default function App() {
         ) {
           return false
         }
+        const curated = curatedAll.find((c) => c.id === h.id)
+        const fils =
+          h.filaments?.length
+            ? h.filaments
+            : curated
+              ? modelFilaments(curated)
+              : resolveFilaments({ title: h.title, tags: h.tags })
+        if (!matchesFilamentFilter(fils, filament)) return false
         return true
       })
     },
-    [lib.hiddenIds, lib.keywords],
+    [lib.hiddenIds, lib.keywords, filament, curatedAll],
   )
 
   const filterTvHits = useCallback(
@@ -140,10 +164,15 @@ export default function App() {
         ) {
           return false
         }
+        const fils =
+          h.filaments?.length
+            ? h.filaments
+            : resolveFilaments({ title: h.title, tags: h.tags })
+        if (!matchesFilamentFilter(fils, filament)) return false
         return true
       })
     },
-    [lib.hiddenIds, lib.keywords],
+    [lib.hiddenIds, lib.keywords, filament],
   )
 
   const showMakerWorld = source === 'all' || source === 'makerworld'
@@ -200,6 +229,7 @@ export default function App() {
     const curatedPage = filterCurated({
       category: q ? undefined : category,
       query: q,
+      filament,
       keywords: lib.keywords,
       hiddenIds: lib.hiddenIds,
       models: curatedAll,
@@ -210,6 +240,7 @@ export default function App() {
         const res = await searchMakerWorld({
           keyword: q || undefined,
           category: q ? undefined : category,
+          filament,
           limit: PAGE_SIZE,
           offset: 0,
           signal: ac.signal,
@@ -263,6 +294,7 @@ export default function App() {
     return () => ac.abort()
   }, [
     category,
+    filament,
     debouncedQuery,
     lib.keywords,
     lib.hiddenIds,
@@ -302,6 +334,7 @@ export default function App() {
         const res = await searchThingiverse({
           q: q || undefined,
           category: q ? undefined : thingiverseCategoryQuery(category),
+          filament,
           page: 1,
           per_page: PAGE_SIZE,
           signal: ac.signal,
@@ -336,6 +369,7 @@ export default function App() {
     return () => ac.abort()
   }, [
     category,
+    filament,
     debouncedQuery,
     lib.keywords,
     showThingiverse,
@@ -351,6 +385,7 @@ export default function App() {
     const curatedFiltered = filterCurated({
       category: q ? undefined : category,
       query: q,
+      filament,
       keywords: lib.keywords,
       hiddenIds: lib.hiddenIds,
       models: curatedAll,
@@ -366,6 +401,7 @@ export default function App() {
       const res = await searchMakerWorld({
         keyword: q || undefined,
         category: q ? undefined : category,
+        filament,
         limit: PAGE_SIZE,
         offset: mwOffset,
       })
@@ -392,6 +428,7 @@ export default function App() {
     }
   }, [
     category,
+    filament,
     debouncedQuery,
     filterHits,
     lib.hiddenIds,
@@ -413,6 +450,7 @@ export default function App() {
       const res = await searchThingiverse({
         q: q || undefined,
         category: q ? undefined : thingiverseCategoryQuery(category),
+        filament,
         page: nextPage,
         per_page: PAGE_SIZE,
       })
@@ -430,6 +468,7 @@ export default function App() {
     }
   }, [
     category,
+    filament,
     debouncedQuery,
     filterTvHits,
     tvConfigured,
@@ -455,6 +494,10 @@ export default function App() {
     },
     [lib, selectedTv],
   )
+
+  if (howToPrintOpen) {
+    return <HowToPrint onClose={() => setHowToPrintOpen(false)} />
+  }
 
   if (selectedLocal) {
     return <ModelDetail model={selectedLocal} onBack={() => setSelectedLocal(null)} />
@@ -502,15 +545,26 @@ export default function App() {
             </p>
             <p className="mt-1 text-sm text-bambu-muted">Kid-safe prints for the A1 mini</p>
           </div>
-          <button
-            type="button"
-            onClick={() => setPinGateOpen(true)}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-lg text-bambu-muted shadow-sm"
-            aria-label="Parent Mode"
-            title="Parent Mode"
-          >
-            🔒
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setHowToPrintOpen(true)}
+              className="rounded-full bg-white px-3 py-2 text-xs font-bold text-bambu-green shadow-sm"
+              aria-label="How to Print"
+              title="How to Print"
+            >
+              How to Print
+            </button>
+            <button
+              type="button"
+              onClick={() => setPinGateOpen(true)}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-lg text-bambu-muted shadow-sm"
+              aria-label="Parent Mode"
+              title="Parent Mode"
+            >
+              🔒
+            </button>
+          </div>
         </div>
 
         <label className="mt-3 block">
@@ -552,6 +606,27 @@ export default function App() {
               }`}
             >
               {c.label}
+            </button>
+          ))}
+        </div>
+
+        <div
+          className="mt-2 flex gap-1 overflow-x-auto pb-0.5 scrollbar-none"
+          role="group"
+          aria-label="Filament filter"
+        >
+          {FILAMENT_FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilament(f)}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold tracking-wide ${
+                filament === f
+                  ? 'bg-bambu-green/15 text-bambu-green ring-1 ring-bambu-green/40'
+                  : 'bg-white text-bambu-muted'
+              }`}
+            >
+              {f === 'All' ? 'All filament' : f}
             </button>
           ))}
         </div>

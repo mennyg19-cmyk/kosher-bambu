@@ -19,7 +19,10 @@ export interface ModelRecord {
   category: string
   description: string
   tags: string[]
-  filament: 'PLA' | 'PETG' | string
+  /** Display / primary filament label (legacy). Prefer `filaments` for filtering. */
+  filament: 'PLA' | 'PETG' | 'TPU' | string
+  /** Normalized recommended filaments for catalog filters. */
+  filaments?: Array<'PLA' | 'PETG' | 'TPU' | string>
   dimensions: ModelDimensions
   printTime: string
   filamentWeight: string

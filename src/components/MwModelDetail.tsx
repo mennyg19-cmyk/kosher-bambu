@@ -256,6 +256,7 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
                       alt={hit.title}
                       loading="eager"
                       className="aspect-[4/5] w-full object-cover"
+                      posterCandidates={photos}
                     />
                     {photos.length > 1 && (
                       <div className="flex gap-2 overflow-x-auto px-3 py-3 scrollbar-none">
@@ -264,11 +265,17 @@ export function MwModelDetail({ hit, onBack, parentUnlocked, onHide }: Props) {
                             key={`${i}-${p}`}
                             type="button"
                             onClick={() => setPhotoIdx(i)}
-                            className={`h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 ${
+                            className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2 ${
                               i === photoIdx ? 'border-bambu-green' : 'border-transparent'
                             }`}
                           >
-                            <MwPhoto src={p} alt="" className="h-full w-full object-cover" />
+                            <MwPhoto
+                              src={p}
+                              alt=""
+                              className="h-full w-full object-cover"
+                              posterCandidates={photos}
+                              interactive={false}
+                            />
                           </button>
                         ))}
                       </div>

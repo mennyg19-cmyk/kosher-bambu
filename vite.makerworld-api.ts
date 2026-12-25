@@ -13,6 +13,11 @@ import {
 } from './api/_lib/makerworld'
 import { mwDesignFetch, mwSearchFetch, liveSourcesStatus } from './api/_lib/proxy'
 import {
+  matchesFilamentFilter,
+  normalizeFilamentToken,
+  thingiverseTermWithFilament,
+} from './api/_lib/filaments'
+import {
   assertAllowedTvDownloadUrl,
   contentTypeForFilename,
   getThingiverseToken,
@@ -191,12 +196,14 @@ export function makerworldApiPlugin(): Plugin {
             }
             const q = (url.searchParams.get('q') || url.searchParams.get('keyword') || '').trim()
             const category = (url.searchParams.get('category') || '').trim()
+            const filament = normalizeFilamentToken(url.searchParams.get('filament') || '')
             const page = Math.max(parseInt(url.searchParams.get('page') || '1', 10) || 1, 1)
             const perPage = Math.min(
               Math.max(parseInt(url.searchParams.get('per_page') || '24', 10) || 24, 1),
               40,
             )
-            const term = q || category || 'kids toy'
+            const baseTerm = q || category || 'kids toy'
+            const term = thingiverseTermWithFilament(baseTerm, filament)
             if (isBlockedText({ query: [q, category, term].filter(Boolean).join(' ') })) {
               sendJson(res, 200, { configured: true, blockedQuery: true, hits: [], total: 0 })
               return
@@ -227,16 +234,20 @@ export function makerworldApiPlugin(): Plugin {
                 : Array.isArray(data)
                   ? (data as unknown as TvSearchHit[])
                   : []
-            const hits = raw
+            let hits = raw
               .map(toCleanTvHit)
               .filter((h): h is NonNullable<typeof h> => h !== null)
-              .slice(0, perPage)
+            if (filament) {
+              hits = hits.filter((h) => matchesFilamentFilter(h.filaments, filament))
+            }
+            hits = hits.slice(0, perPage)
             sendJson(res, 200, {
               configured: true,
               total: data.total ?? hits.length,
               hits,
               page,
               per_page: perPage,
+              filament: filament || undefined,
             })
             return
           }
