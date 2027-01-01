@@ -712,6 +712,7 @@ export const SERVER_BLOCKED_KEYWORDS: string[] = [
   'brass knuckles',
   'submachine',
   'deathclaw',
+  'terminator',
   'skeletor',
   'knuckle duster',
   'karambit',
