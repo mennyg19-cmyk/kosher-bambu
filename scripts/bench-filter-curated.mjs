@@ -7,10 +7,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   DEFAULT_BLOCKED_KEYWORDS,
-  findBlockedOnNormalized,
-  getCompiledBlocklist,
+  findBlockedPrepared,
   isDefaultBlockedKeywords,
-  normalizeForMatch,
+  prepareText,
 } from '../src/lib/keywordFilter.ts'
 import { filterCurated } from '../src/lib/curatedMakerworld.ts'
 
@@ -20,8 +19,6 @@ const jsonPath = path.join(root, 'public', 'curated-makerworld.json')
 const rawBuf = fs.readFileSync(jsonPath)
 const data = JSON.parse(rawBuf.toString('utf8'))
 const models = data.models || []
-
-getCompiledBlocklist(DEFAULT_BLOCKED_KEYWORDS)
 
 function filterKidPath() {
   // Mirrors App.tsx curated path with default keywords (skip blocklist re-scan)
@@ -51,9 +48,8 @@ function filterFullRescan() {
   // Worst case: force blocklist on every model (custom keywords)
   let kept = 0
   for (const m of models) {
-    const raw = [m.title, m.summary, ...(m.tags || []), m.creator].filter(Boolean).join(' \n ')
-    const norm = normalizeForMatch(raw)
-    if (findBlockedOnNormalized(norm, raw, DEFAULT_BLOCKED_KEYWORDS) !== null) continue
+    const text = prepareText([m.title, m.summary, m.slug, m.creator, ...(m.tags || [])])
+    if (findBlockedPrepared(text, DEFAULT_BLOCKED_KEYWORDS) !== null) continue
     kept++
   }
   return kept

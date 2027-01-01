@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -150,7 +151,7 @@ def _has_toy_gun_context(tokens: list[str], blob: str) -> bool:
 
 
 def blocked_text(*parts: str) -> bool:
-    """Mirror api/_lib/blocklist.ts — including toy-gun exception."""
+    """Rough pre-filter with the api/_lib/blocklist.ts words; purge_catalog() applies the real rules."""
     blob = " ".join(p or "" for p in parts).lower()
     tokens = "".join(ch if ch.isalnum() else " " for ch in blob).split()
     token_set = set(tokens)
@@ -180,7 +181,8 @@ def strip_html(html: str, max_chars: int = 420) -> str:
     text = unescape(text)
     text = re.sub(r"\s+", " ", text).strip()
     if len(text) > max_chars:
-        text = text[: max_chars - 1].rstrip() + "…"
+        # Cut between words: half a word can read as a blocked one ("ass…" from "assembly")
+        text = text[: max_chars - 1].rsplit(None, 1)[0] + " …"
     return text
 
 
@@ -580,5 +582,10 @@ def main() -> int:
     return 0
 
 
+def purge_catalog() -> int:
+    """blocked_text() is only a rough pre-filter; the app matcher decides what ships."""
+    return subprocess.run(["npx", "tsx", "scripts/audit-catalog.mjs", "--write"], cwd=ROOT).returncode
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main() or purge_catalog())
