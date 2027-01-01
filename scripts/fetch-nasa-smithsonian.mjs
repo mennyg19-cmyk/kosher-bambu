@@ -2,13 +2,14 @@
 /**
  * Curate kid-safe NASA + Smithsonian 3D packs into public JSON (runtime-fetched, not bundled).
  *
- * Usage: node scripts/fetch-nasa-smithsonian.mjs
+ * Usage: npx tsx scripts/fetch-nasa-smithsonian.mjs
  * Optional: --skip-verify  (skip HTTP/STL validation — faster, not for release)
  */
-import { writeFileSync, mkdirSync, readFileSync } from 'node:fs'
+import { writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unzipSync } from 'fflate'
+import { findBlockedKeyword, SERVER_BLOCKED_KEYWORDS } from '../api/_lib/blocklist.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
@@ -63,98 +64,15 @@ const SI_EXTRA_BLOCK = [
   'girl skating',
 ]
 
-// --- keyword filter (mirrors src/lib/keywordFilter.ts + defaultBlocklist) ---
+// --- keyword filter ---
 
-function loadDefaultBlocklist() {
-  const path = join(ROOT, 'src/data/defaultBlocklist.ts')
-  const src = readFileSync(path, 'utf8')
-  const m = src.match(/DEFAULT_BLOCKED_KEYWORDS:\s*string\[\]\s*=\s*\[([\s\S]*?)\]/)
-  if (!m) throw new Error('Could not parse DEFAULT_BLOCKED_KEYWORDS')
-  return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
-}
-
-const LEET_MAP = {
-  0: 'o',
-  1: 'i',
-  3: 'e',
-  4: 'a',
-  5: 's',
-  7: 't',
-  8: 'b',
-  '@': 'a',
-  $: 's',
-  '!': 'i',
-}
-
-function normalizeForMatch(input) {
-  let s = String(input || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-  s = [...s].map((ch) => LEET_MAP[ch] ?? ch).join('')
-  for (let i = 0; i < 8; i++) {
-    const next = s.replace(/([a-z0-9])[.\-'*`~]+([a-z0-9])/g, '$1$2')
-    if (next === s) break
-    s = next
-  }
-  s = s.replace(/[^a-z]+/g, ' ').replace(/\s+/g, ' ').trim()
-  const parts = s.split(' ')
-  const out = []
-  let run = ''
-  const flush = () => {
-    if (run) {
-      out.push(run)
-      run = ''
-    }
-  }
-  for (const tok of parts) {
-    if (tok.length === 1) run += tok
-    else {
-      flush()
-      out.push(tok)
-    }
-  }
-  flush()
-  return out.join(' ')
-}
-
-function escapeRegex(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-function textMatchesKeyword(text, keyword) {
-  const normText = normalizeForMatch(text)
-  const normKey = normalizeForMatch(keyword)
-  if (!normText || !normKey) return false
-  const tokens = normText.split(' ')
-  const keyTokens = normKey.split(' ').filter(Boolean)
-  if (keyTokens.length === 0) return false
-  if (keyTokens.length > 1) {
-    return (` ${normText} `).includes(` ${keyTokens.join(' ')} `)
-  }
-  const key = keyTokens[0]
-  if (key.length < 3) return tokens.includes(key)
-  if (key.length >= 6 && !key.endsWith('s') && !key.endsWith('e') && !key.endsWith('y')) {
-    return tokens.some((t) => t === key || t.startsWith(key))
-  }
-  const re = new RegExp(`^${escapeRegex(key)}(s|es|ed|ing)?$`)
-  return tokens.some((t) => re.test(t))
-}
+const STRICT_KEYWORDS = [...SERVER_BLOCKED_KEYWORDS, ...SI_EXTRA_BLOCK]
 
 function isBlockedFields(fields, keywords) {
-  const combined = [
-    fields.title,
-    fields.description,
-    fields.category,
-    fields.filename,
-    ...(fields.tags || []),
-  ]
-    .filter(Boolean)
-    .join(' \n ')
-  for (const kw of keywords) {
-    if (textMatchesKeyword(combined, kw)) return kw
-  }
-  return null
+  return findBlockedKeyword(
+    [fields.title, fields.description, fields.category, fields.filename, ...(fields.tags || [])],
+    keywords,
+  )
 }
 
 // --- HTTP helpers ---
@@ -233,14 +151,8 @@ async function fetchBytes(url, maxBytes) {
 function isUnsafeStlEntryName(name) {
   return isBlockedFields(
     { title: name, filename: name, tags: [] },
-    [...loadDefaultBlocklistCached(), ...SI_EXTRA_BLOCK],
+    STRICT_KEYWORDS,
   )
-}
-
-let _blocklistCache = null
-function loadDefaultBlocklistCached() {
-  if (!_blocklistCache) _blocklistCache = loadDefaultBlocklist()
-  return _blocklistCache
 }
 
 function pickLargestStlFromZip(zipBytes) {
@@ -1058,7 +970,7 @@ async function curateSmithsonian(keywords) {
 // --- main ---
 
 async function main() {
-  const keywords = loadDefaultBlocklist()
+  const keywords = SERVER_BLOCKED_KEYWORDS
   console.log(`Loaded ${keywords.length} blocked keywords`)
 
   const nasa = await curateNasa(keywords)

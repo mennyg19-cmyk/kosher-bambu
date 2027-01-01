@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isBlockedModelId } from '../_lib/blockedModels.js'
 import { isBlockedText } from '../_lib/blocklist.js'
 import { jsonResponse, optionsResponse } from '../_lib/edgeHttp.js'
 import {
   isCloudflareChallenge,
+  isPinshapeMature,
   parseItemHtml,
   psFetch,
   type CleanPsItem,
@@ -50,6 +52,10 @@ export default async function handler(req: Request): Promise<Response> {
     return jsonResponse(400, { error: 'Missing or invalid id', configured: true })
   }
 
+  if (isBlockedModelId('pinshape', id)) {
+    return jsonResponse(404, { error: 'Not available', configured: true })
+  }
+
   const curated = loadCuratedItem(id)
 
   try {
@@ -59,6 +65,9 @@ export default async function handler(req: Request): Promise<Response> {
     const html = await upstream.text()
 
     if (upstream.ok && !isCloudflareChallenge(html, upstream.status)) {
+      if (isPinshapeMature(html)) {
+        return jsonResponse(404, { error: 'Not available', configured: true })
+      }
       const clean = parseItemHtml(html, {
         id,
         slug: curated?.slug,

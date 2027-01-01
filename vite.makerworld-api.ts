@@ -3,7 +3,8 @@
  */
 import type { Plugin } from 'vite'
 import { unzipSync } from 'fflate'
-import { isBlockedText } from './api/_lib/blocklist'
+import { isBlockedModelId } from './api/_lib/blockedModels'
+import { isBlockedText, isFlaggedMature } from './api/_lib/blocklist'
 import { resolveSearchKeyword } from './api/_lib/categories'
 import {
   assertAllowedGlbUrl,
@@ -38,6 +39,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   isCloudflareChallenge,
+  isPinshapeMature,
   parseItemHtml,
   parseSearchHits,
   pinshapeCategoryQuery,
@@ -295,7 +297,7 @@ export function makerworldApiPlugin(): Plugin {
               return
             }
             const thing = (await thingRes.json()) as Record<string, unknown>
-            if (thing.is_nsfw === true) {
+            if (isFlaggedMature(thing)) {
               sendJson(res, 404, { error: 'Not available', configured: true })
               return
             }
@@ -356,7 +358,7 @@ export function makerworldApiPlugin(): Plugin {
                   : lower.endsWith('.3mf')
                     ? '3mf'
                     : 'other'
-                if (kind === 'other') continue
+                if (kind === 'other' || isBlockedText({ filename: name })) continue
                 const downloadUrl = String(f.public_url || f.download_url || '')
                 if (!downloadUrl) continue
                 files.push({
@@ -552,6 +554,10 @@ export function makerworldApiPlugin(): Plugin {
               sendJson(res, 400, { error: 'Missing or invalid id', configured: true })
               return
             }
+            if (isBlockedModelId('pinshape', id)) {
+              sendJson(res, 404, { error: 'Not available', configured: true })
+              return
+            }
             let curated: (CleanPsHit & { summary?: string; photos?: string[]; files?: unknown[] }) | null =
               null
             try {
@@ -570,6 +576,10 @@ export function makerworldApiPlugin(): Plugin {
               const upstream = await psFetch(`https://pinshape.com${path}`)
               const html = await upstream.text()
               if (upstream.ok && !isCloudflareChallenge(html, upstream.status)) {
+                if (isPinshapeMature(html)) {
+                  sendJson(res, 404, { error: 'Not available', configured: true })
+                  return
+                }
                 const clean = parseItemHtml(html, {
                   id,
                   slug: curated?.slug,

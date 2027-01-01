@@ -13,8 +13,10 @@
     "curate:makerworld": "python3 scripts/curate-makerworld.py",
     "curate:pinshape": "python3 scripts/curate-pinshape.py",
     "bench:filter": "npx tsx scripts/bench-filter-curated.mjs",
-    "test:keywords": "node scripts/test-keywords.mjs",
-    "curate:nasa-smithsonian": "node scripts/fetch-nasa-smithsonian.mjs"
+    "test:keywords": "npx tsx scripts/test-keywords.mjs",
+    "test:catalog": "npx tsx scripts/audit-catalog.mjs",
+    "purge:catalog": "npx tsx scripts/audit-catalog.mjs --write",
+    "curate:nasa-smithsonian": "npx tsx scripts/fetch-nasa-smithsonian.mjs"
   },
   "dependencies": {
     "@fontsource/fredoka": "^5.3.1",

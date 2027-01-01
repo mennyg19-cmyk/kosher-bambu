@@ -2,7 +2,8 @@
  * Pinshape (pinshape.com) helpers — free kid-safe models with CORS STL viewer URLs.
  * Live HTML scrape may hit Cloudflare from datacenter IPs; curated JSON is the fallback.
  */
-import { isBlockedText } from './blocklist.js'
+import { isBlockedModelId } from './blockedModels.js'
+import { isBlockedText, isFlaggedMature, isUnreadableTitle } from './blocklist.js'
 import { resolveFilaments, type FilamentType } from './filaments.js'
 
 export const PS_ORIGIN = 'https://pinshape.com'
@@ -73,6 +74,12 @@ export function isCloudflareChallenge(html: string, status: number): boolean {
   )
 }
 
+/** Pinshape marks mature items with a badge, and prints the raw flag in the page. */
+export function isPinshapeMature(html: string): boolean {
+  // Match the class, not the "<!-- NSFW Badge -->" comment that every card carries
+  return /class="[^"]*nsfw-badge[^"]*"/i.test(html) || /item\.nsfw_flag\s*=\s*True/i.test(html)
+}
+
 export function pinshapeStlUrl(fileId: number): string {
   return `${PS_ORIGIN}/stl/file/${fileId}`
 }
@@ -104,9 +111,7 @@ export function parseSearchHits(html: string): CleanPsHit[] {
     const free =
       /price-badge[^>]*>\s*Free\s*</i.test(card) || />\s*Free\s*</.test(card)
     if (!free) continue
-    // Avoid matching the "<!-- NSFW Badge -->" comment placeholder on every card
-    if (/class="[^"]*nsfw-badge[^"]*"/i.test(card)) continue
-    if (/item\.nsfw_flag\s*=\s*True/i.test(card)) continue
+    if (isBlockedModelId('pinshape', id) || isPinshapeMature(card)) continue
 
     const img =
       card.match(/src="\/\/(assets\.pinshape\.com\/uploads\/image\/file\/\d+\/[^"]+)"/) ||
@@ -117,7 +122,7 @@ export function parseSearchHits(html: string): CleanPsHit[] {
     const title = stripTags(alt?.[1] || slug.replace(/-/g, ' '))
     const creatorM = card.match(/\/users\/([^"/]+)/)
     const creator = creatorM?.[1] || ''
-    if (isBlockedText({ title, tags: [], creator })) continue
+    if (isUnreadableTitle(title) || isBlockedText({ title, slug, creator })) continue
 
     let cover = absUrl(`//${img[1]}`)
     cover = cover.replace(/\/container_/, '/small_')
@@ -149,8 +154,7 @@ export function parseItemHtml(
   const title = stripTags(h1?.[1] || seed.slug?.replace(/-/g, ' ') || '')
   if (!title) return null
 
-  if (/item\.nsfw_flag\s*=\s*True/i.test(html)) return null
-  if (/class="[^"]*nsfw-badge[^"]*"/i.test(html)) return null
+  if (isPinshapeMature(html)) return null
   const hasFree = /price-badge[^>]*>\s*Free\s*</i.test(html)
   const hasPaid = /\$\s*\d/.test(html) && !hasFree
   if (hasPaid) return null
@@ -169,7 +173,8 @@ export function parseItemHtml(
   const creatorM = html.match(/\/users\/([^"/]+)/)
   const creator = creatorM?.[1] || seed.creator || ''
 
-  if (isBlockedText({ title, summary, tags, creator })) return null
+  if (isFlaggedMature({ tags })) return null
+  if (isBlockedText({ title, summary, slug: seed.slug, tags, creator })) return null
 
   const photos: string[] = []
   const seen = new Set<string>()

@@ -1,3 +1,5 @@
+import { detailFields, isBlockedContent } from './keywordFilter'
+
 export interface TvCatalogHit {
   id: number
   title: string
@@ -75,7 +77,9 @@ export async function getThingiverseThing(
   const res = await fetch(`/api/thingiverse/thing?id=${id}`, { signal })
   if (res.status === 404) throw new Error('Not available')
   if (!res.ok) throw new Error(`Thing failed (${res.status})`)
-  return (await res.json()) as TvThingDetail
+  const detail = (await res.json()) as TvThingDetail
+  if (isBlockedContent(detailFields(detail))) throw new Error('Not available')
+  return detail
 }
 
 export async function fetchThingiverseFile(

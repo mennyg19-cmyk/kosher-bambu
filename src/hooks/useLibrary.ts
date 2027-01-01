@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import starterCatalog from '../data/starterCatalog.json'
-import { DEFAULT_BLOCKED_KEYWORDS, isBlockedContent } from '../lib/keywordFilter'
+import { DEFAULT_BLOCKED_KEYWORDS, isBlockedContent, mergeSavedKeywords } from '../lib/keywordFilter'
 import * as db from '../lib/db'
 import type { ModelRecord } from '../types'
 
@@ -14,16 +14,17 @@ export function useLibrary() {
   const [ready, setReady] = useState(false)
 
   const reload = useCallback(async () => {
-    const [c, h, o, kw] = await Promise.all([
+    const [c, h, o, kw, seenDefaults] = await Promise.all([
       db.listCustomModels(),
       db.getHiddenIds(),
       db.getModelOverrides(),
       db.getBlockedKeywords(),
+      db.getSeenDefaultKeywords(),
     ])
     setCustom(c)
     setHiddenIdsState(h)
     setOverridesState(o)
-    setKeywordsState(kw ?? DEFAULT_BLOCKED_KEYWORDS)
+    setKeywordsState(mergeSavedKeywords(kw, seenDefaults))
     setReady(true)
   }, [])
 
@@ -118,12 +119,12 @@ export function useLibrary() {
 
   const saveKeywords = useCallback(async (next: string[]) => {
     setKeywordsState(next)
-    await db.setBlockedKeywords(next)
+    await db.setBlockedKeywords(next, DEFAULT_BLOCKED_KEYWORDS)
   }, [])
 
   const resetKeywords = useCallback(async () => {
     setKeywordsState(DEFAULT_BLOCKED_KEYWORDS)
-    await db.setBlockedKeywords(DEFAULT_BLOCKED_KEYWORDS)
+    await db.setBlockedKeywords(DEFAULT_BLOCKED_KEYWORDS, DEFAULT_BLOCKED_KEYWORDS)
   }, [])
 
   return {

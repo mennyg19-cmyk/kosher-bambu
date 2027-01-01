@@ -1,3 +1,5 @@
+import { detailFields, isBlockedContent } from './keywordFilter'
+
 export interface MwCatalogHit {
   id: number
   title: string
@@ -132,7 +134,9 @@ export async function getMakerWorldDesign(
   const res = await fetch(`/api/makerworld/design?id=${id}`, { signal })
   if (res.status === 404) throw new Error('Not available')
   if (!res.ok) throw new Error(`Design failed (${res.status})`)
-  return (await res.json()) as MwDesignDetail
+  const detail = (await res.json()) as MwDesignDetail
+  if (isBlockedContent(detailFields(detail))) throw new Error('Not available')
+  return detail
 }
 
 export async function fetchGlbZip(glbZipUrl: string, signal?: AbortSignal): Promise<ArrayBuffer> {

@@ -1,4 +1,4 @@
-import { isBlockedText } from '../_lib/blocklist.js'
+import { isBlockedText, isFlaggedMature } from '../_lib/blocklist.js'
 import { jsonResponse, optionsResponse } from '../_lib/edgeHttp.js'
 import { getThingiverseToken, tvAuthHeaders, TV_API } from '../_lib/thingiverse.js'
 
@@ -52,7 +52,7 @@ export default async function handler(req: Request): Promise<Response> {
     }
 
     const thing = (await thingRes.json()) as Record<string, unknown>
-    if (thing.is_nsfw === true) {
+    if (isFlaggedMature(thing)) {
       return jsonResponse(404, { error: 'Not available', configured: true })
     }
 
@@ -117,7 +117,7 @@ export default async function handler(req: Request): Promise<Response> {
             : lower.endsWith('.3mf')
               ? '3mf'
               : 'other'
-          if (kind === 'other') continue
+          if (kind === 'other' || isBlockedText({ filename: name })) continue
           const downloadUrl = String(f.public_url || f.download_url || '')
           if (!downloadUrl) continue
           files.push({

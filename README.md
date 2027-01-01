@@ -10,7 +10,7 @@ Kid-safe, iPhone-first Progressive Web App for browsing and sharing printable mo
 - **Smithsonian** curated pack (`public/curated-smithsonian.json`) from the [Smithsonian 3D API](https://3d-api.si.edu/api-docs/) (CC0 Open Access) — browser fetches CORS-enabled packages and unpacks watertight `.zip` → `.stl` with `fflate` (no Vercel proxy; SI WAF blocks datacenter IPs)
 - **Live MakerWorld** via Vercel Edge proxies (`/api/makerworld/*`), optional **Cloudflare Worker** (`MAKERWORLD_PROXY_URL`) when datacenter IPs are blocked
 - **Live Thingiverse** (optional) via `/api/thingiverse/*` when `THINGIVERSE_API_TOKEN` is set — kid UI stays clean if unset
-- **Server-side NSFW + keyword filter** (plus Parent Mode custom keywords / hidden model IDs on-device)
+- **Server-side NSFW + keyword filter**, repeated in the browser with the same code (`api/_lib/blocklist.ts`); models removed by hand are listed in `api/_lib/blockedModels.ts` so live search cannot bring them back (plus Parent Mode custom keywords / hidden model IDs on-device)
 - **15 offline starter binary STL models** with Three.js canvas thumbnails
 - **Model detail**: swipeable photo gallery + interactive 3D on a 180×180 mm build plate
 - **Send to Printer**: MakerWorld GLB → binary `.stl`, Thingiverse / Pinshape / NASA / Smithsonian `.stl` → iOS Share Sheet (Companion / BamBuddy)
@@ -34,6 +34,9 @@ npm run verify:stls     # validate binary STLs + bed fit
 npm run curate:makerworld  # refresh public/curated-makerworld.json (needs MakerWorld API access)
 npm run curate:pinshape    # refresh public/curated-pinshape.json (needs cloudscraper for CF)
 npm run curate:nasa-smithsonian  # refresh public/curated-nasa.json + curated-smithsonian.json
+npm run test:keywords   # kid-safety filter tests
+npm run test:catalog    # fail if any saved model is unsafe
+npm run purge:catalog   # remove unsafe saved models
 npm run dev             # Vite + local /api/* middleware
 npm run build
 ```
