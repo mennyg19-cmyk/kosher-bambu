@@ -1,11 +1,18 @@
-import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { makerworldApiPlugin } from './vite.makerworld-api'
 
+const catalogHash = createHash('sha256')
+for (const name of ['makerworld', 'makerworld-glb', 'pinshape', 'nasa', 'smithsonian']) {
+  catalogHash.update(readFileSync(new URL(`./public/curated-${name}.json`, import.meta.url)))
+}
+
 export default defineConfig({
+  define: { __CATALOG_VERSION__: JSON.stringify(catalogHash.digest('hex').slice(0, 12)) },
   plugins: [
     react(),
     tailwindcss(),

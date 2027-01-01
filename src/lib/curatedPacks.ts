@@ -1,3 +1,4 @@
+import { catalogUrl } from './catalogUrl'
 import { isBlockedContent } from './keywordFilter'
 import { matchesFilamentFilter, type FilamentFilter } from './filaments'
 
@@ -58,7 +59,7 @@ export async function loadPackCatalog(source: PackSource): Promise<PackModel[]> 
   if (loadPromises[source]) return loadPromises[source]!
   loadPromises[source] = (async () => {
     try {
-      const res = await fetch(PACK_PATH[source], { cache: 'force-cache' })
+      const res = await fetch(catalogUrl(PACK_PATH[source]), { cache: 'force-cache' })
       if (!res.ok) throw new Error(`${source} catalog ${res.status}`)
       const data = (await res.json()) as PackFile
       caches[source] = Array.isArray(data.models) ? data.models : []
@@ -101,7 +102,7 @@ export function filterPackModels(opts: {
       isBlockedContent(
         {
           title: m.title,
-          description: m.summary,
+          summary: m.summary,
           tags: m.tags,
           category: m.category,
         },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLibrary } from './hooks/useLibrary'
+import { isBlockedModelId } from '../api/_lib/blockedModels'
 import { isBlockedContent } from './lib/keywordFilter'
 import * as db from './lib/db'
 import type { ModelRecord, ParentPinRecord } from './types'
@@ -152,6 +153,12 @@ export default function App() {
     return () => window.clearTimeout(t)
   }, [query])
 
+  // Derived from the query itself, so a slow response from one source cannot clear the message.
+  const queryBlocked = useMemo(
+    () => Boolean(debouncedQuery && isBlockedContent({ query: debouncedQuery }, lib.keywords)),
+    [debouncedQuery, lib.keywords],
+  )
+
   const offlineFiltered = useMemo(() => {
     const q = debouncedQuery
     if (q && isBlockedContent({ query: q }, lib.keywords)) {
@@ -181,13 +188,14 @@ export default function App() {
     (hits: MwCatalogHit[]) => {
       const hidden = new Set(lib.hiddenIds)
       return hits.filter((h) => {
-        if (hidden.has(mwModelKey(h.id))) return false
+        if (hidden.has(mwModelKey(h.id)) || isBlockedModelId('makerworld', h.id)) return false
         if (
           isBlockedContent(
             {
               title: h.title,
+              slug: h.slug,
               tags: h.tags,
-              query: h.creator,
+              creator: h.creator,
             },
             lib.keywords,
           )
@@ -215,7 +223,7 @@ export default function App() {
         if (hidden.has(tvModelKey(h.id))) return false
         if (
           isBlockedContent(
-            { title: h.title, tags: h.tags, query: h.creator },
+            { title: h.title, tags: h.tags, creator: h.creator },
             lib.keywords,
           )
         ) {
@@ -245,10 +253,10 @@ export default function App() {
     (hits: PsCatalogHit[]) => {
       const hidden = new Set(lib.hiddenIds)
       return hits.filter((h) => {
-        if (hidden.has(psModelKey(h.id))) return false
+        if (hidden.has(psModelKey(h.id)) || isBlockedModelId('pinshape', h.id)) return false
         if (
           isBlockedContent(
-            { title: h.title, tags: h.tags, query: h.creator },
+            { title: h.title, slug: h.slug, tags: h.tags, creator: h.creator },
             lib.keywords,
           )
         ) {
@@ -442,6 +450,7 @@ export default function App() {
       setTvHits([])
       setTvTotal(0)
       setTvPage(1)
+      setTvLoading(false)
       return
     }
 
@@ -991,7 +1000,7 @@ export default function App() {
           !lib.ready ? (
             <p className="py-16 text-center text-sm text-bambu-muted">Loading library…</p>
           ) : offlineFiltered.models.length === 0 ? (
-            <EmptyState blocked={blockedSearch} />
+            <EmptyState blocked={blockedSearch || queryBlocked} />
           ) : (
             <div className="grid grid-cols-2 gap-3">
               {offlineFiltered.models.map((m) => (
@@ -1005,11 +1014,7 @@ export default function App() {
               Loading {showNasa ? 'NASA' : 'Smithsonian'} pack…
             </p>
           ) : packFiltered.length === 0 ? (
-            <EmptyState
-              blocked={Boolean(
-                debouncedQuery && isBlockedContent({ query: debouncedQuery }, lib.keywords),
-              )}
-            />
+            <EmptyState blocked={queryBlocked} />
           ) : (
             <>
               <p className="mb-3 text-center text-[11px] font-semibold text-bambu-muted">
@@ -1041,7 +1046,7 @@ export default function App() {
           tvLoading && tvHits.length === 0 ? (
             <p className="py-16 text-center text-sm text-bambu-muted">Loading Thingiverse…</p>
           ) : tvHits.length === 0 ? (
-            <EmptyState blocked={blockedSearch} />
+            <EmptyState blocked={blockedSearch || queryBlocked} />
           ) : (
             <>
               <div className="grid grid-cols-2 gap-3">
@@ -1071,7 +1076,7 @@ export default function App() {
           (psLoading || !psCuratedReady) && psHits.length === 0 ? (
             <p className="py-16 text-center text-sm text-bambu-muted">Loading Pinshape…</p>
           ) : psHits.length === 0 ? (
-            <EmptyState blocked={blockedSearch} />
+            <EmptyState blocked={blockedSearch || queryBlocked} />
           ) : (
             <>
               <p className="mb-3 text-center text-[11px] font-semibold text-bambu-muted">
@@ -1106,7 +1111,7 @@ export default function App() {
         ) : (mwLoading || !curatedReady) && mwHits.length === 0 ? (
           <p className="py-16 text-center text-sm text-bambu-muted">Loading catalog…</p>
         ) : mwHits.length === 0 && !(source === 'all' && tvHits.length > 0) ? (
-          <EmptyState blocked={blockedSearch} />
+          <EmptyState blocked={blockedSearch || queryBlocked} />
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3">

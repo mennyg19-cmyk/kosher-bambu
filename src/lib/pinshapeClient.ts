@@ -1,4 +1,5 @@
-import { isBlockedContent, isDefaultBlockedKeywords } from './keywordFilter'
+import { detailFields, isBlockedContent, isDefaultBlockedKeywords } from './keywordFilter'
+import { catalogUrl } from './catalogUrl'
 import { matchesFilamentFilter, resolveFilaments, type FilamentFilter } from './filaments'
 
 export interface PsCatalogHit {
@@ -87,7 +88,7 @@ export async function loadCuratedPinshape(): Promise<CuratedPsModel[]> {
   if (loadPromise) return loadPromise
   loadPromise = (async () => {
     try {
-      const res = await fetch('/curated-pinshape.json', { cache: 'force-cache' })
+      const res = await fetch(catalogUrl('/curated-pinshape.json'), { cache: 'force-cache' })
       if (!res.ok) throw new Error(`curated pinshape ${res.status}`)
       const data = (await res.json()) as CuratedFile
       cache = Array.isArray(data.models) ? data.models : []
@@ -122,7 +123,7 @@ export function filterCuratedPinshape(opts: {
     if (
       mustRescan &&
       isBlockedContent(
-        { title: m.title, description: m.summary, tags: m.tags, query: m.creator },
+        { title: m.title, summary: m.summary, slug: m.slug, tags: m.tags, creator: m.creator },
         opts.keywords,
       )
     ) {
@@ -169,7 +170,9 @@ export async function getPinshapeItem(id: number, signal?: AbortSignal): Promise
   const res = await fetch(`/api/pinshape/item?id=${id}`, { signal })
   if (res.status === 404) throw new Error('Not available')
   if (!res.ok) throw new Error(`Pinshape item failed (${res.status})`)
-  return (await res.json()) as PsItemDetail
+  const detail = (await res.json()) as PsItemDetail
+  if (isBlockedContent(detailFields(detail))) throw new Error('Not available')
+  return detail
 }
 
 /**

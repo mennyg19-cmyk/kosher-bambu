@@ -4,6 +4,8 @@ import type { ModelRecord, ParentPinRecord } from '../types'
 type SettingsRow =
   | { key: 'pin'; value: ParentPinRecord }
   | { key: 'blockedKeywords'; value: string[] }
+  /** Built-in keywords at the time the family saved its list; newer built-ins are merged in on load. */
+  | { key: 'blockedKeywordsSeenDefaults'; value: string[] }
   | { key: 'hiddenIds'; value: string[] }
   | { key: 'modelOverrides'; value: Record<string, Partial<ModelRecord>> }
 
@@ -67,9 +69,21 @@ export async function getBlockedKeywords(): Promise<string[] | null> {
   return row.value
 }
 
-export async function setBlockedKeywords(keywords: string[]): Promise<void> {
+export async function getSeenDefaultKeywords(): Promise<string[] | null> {
   const db = await getDb()
-  await db.put('settings', { key: 'blockedKeywords', value: keywords })
+  const row = await db.get('settings', 'blockedKeywordsSeenDefaults')
+  if (!row || row.key !== 'blockedKeywordsSeenDefaults') return null
+  return row.value
+}
+
+export async function setBlockedKeywords(keywords: string[], defaults: string[]): Promise<void> {
+  const db = await getDb()
+  const tx = db.transaction('settings', 'readwrite')
+  await Promise.all([
+    tx.store.put({ key: 'blockedKeywords', value: keywords }),
+    tx.store.put({ key: 'blockedKeywordsSeenDefaults', value: defaults }),
+    tx.done,
+  ])
 }
 
 export async function getHiddenIds(): Promise<string[]> {

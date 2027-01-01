@@ -1,4 +1,4 @@
-import { isBlockedText } from './blocklist.js'
+import { isBlockedText, isFlaggedMature, isUnreadableTitle } from './blocklist.js'
 import { resolveFilaments, type FilamentType } from './filaments.js'
 
 export const TV_API = 'https://api.thingiverse.com'
@@ -52,7 +52,7 @@ function tagNames(tags: TvSearchHit['tags']): string[] {
 }
 
 export function isSafeTvHit(hit: TvSearchHit): boolean {
-  if (hit.is_nsfw === true) return false
+  if (isFlaggedMature(hit) || isUnreadableTitle(hit.name)) return false
   const tags = tagNames(hit.tags)
   return !isBlockedText({
     title: hit.name,

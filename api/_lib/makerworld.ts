@@ -1,4 +1,5 @@
-import { isBlockedText } from './blocklist.js'
+import { isBlockedModelId } from './blockedModels.js'
+import { isBlockedText, isFlaggedMature, isUnreadableTitle } from './blocklist.js'
 import { resolveFilaments, type FilamentType } from './filaments.js'
 
 export const MW_UA =
@@ -24,6 +25,7 @@ export interface MwSearchHit {
   downloadCount?: number
   tags?: string[]
   nsfw?: boolean
+  titleTranslated?: string
   designCreator?: { name?: string }
 }
 
@@ -51,10 +53,12 @@ export function pickCover(hit: MwSearchHit): string {
 }
 
 export function isSafeSearchHit(hit: MwSearchHit): boolean {
-  if (hit.nsfw === true) return false
+  if (isBlockedModelId('makerworld', hit.id) || isFlaggedMature(hit)) return false
+  if (isUnreadableTitle(hit.title)) return false
   const tags = Array.isArray(hit.tags) ? hit.tags.map(String) : []
   return !isBlockedText({
     title: hit.title,
+    summary: hit.titleTranslated,
     slug: hit.slug,
     tags,
     creator: hit.designCreator?.name,
@@ -158,12 +162,15 @@ export function cleanDesignPayload(raw: Record<string, unknown>): CleanDesign | 
   const title = String(raw.title ?? '')
   const summary = String(raw.summary ?? '')
   const slug = String(raw.slug ?? '')
-  const nsfw = raw.nsfw === true
   const tags = Array.isArray(raw.tags) ? raw.tags.map(String) : []
   const creatorObj = raw.designCreator as { name?: string } | undefined
   const creator = creatorObj?.name ?? ''
 
-  if (nsfw || isBlockedText({ title, summary, slug, tags, creator })) {
+  if (
+    isBlockedModelId('makerworld', id) ||
+    isFlaggedMature(raw) ||
+    isBlockedText({ title, summary, slug, tags, creator })
+  ) {
     return null
   }
 

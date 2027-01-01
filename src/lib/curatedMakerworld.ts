@@ -1,7 +1,9 @@
+import { catalogUrl } from './catalogUrl'
 import {
-  findBlockedOnNormalized,
+  findBlockedPrepared,
   isDefaultBlockedKeywords,
-  normalizeForMatch,
+  prepareText,
+  type PreparedText,
 } from './keywordFilter'
 import { matchesFilamentFilter, resolveFilaments, type FilamentFilter } from './filaments'
 import type { MwCatalogHit, MwDesignDetail } from './makerworldClient'
@@ -21,20 +23,16 @@ export interface CuratedMwModel extends MwCatalogHit {
   glbZipUrl?: string | null
 }
 
-/** Per-model normalized blob cache (survives category/filament/search re-filters). */
-const modelNormCache = new WeakMap<CuratedMwModel, string>()
-const modelRawCache = new WeakMap<CuratedMwModel, string>()
+/** Per-model prepared text cache (survives category/filament/search re-filters). */
+const preparedCache = new WeakMap<CuratedMwModel, PreparedText>()
 
-function modelFilterBlobs(m: CuratedMwModel): { norm: string; raw: string } {
-  let raw = modelRawCache.get(m)
-  let norm = modelNormCache.get(m)
-  if (raw === undefined || norm === undefined) {
-    raw = [m.title, m.summary, ...(m.tags || []), m.creator].filter(Boolean).join(' \n ')
-    norm = normalizeForMatch(raw)
-    modelRawCache.set(m, raw)
-    modelNormCache.set(m, norm)
+function preparedModelText(m: CuratedMwModel): PreparedText {
+  let prepared = preparedCache.get(m)
+  if (!prepared) {
+    prepared = prepareText([m.title, m.summary, m.slug, m.creator, ...(m.tags || [])])
+    preparedCache.set(m, prepared)
   }
-  return { norm, raw }
+  return prepared
 }
 
 type CuratedFile = {
@@ -99,7 +97,7 @@ export async function loadCuratedCatalog(): Promise<CuratedMwModel[]> {
   if (loadPromise) return loadPromise
   loadPromise = (async () => {
     try {
-      const res = await fetch('/curated-makerworld.json', { cache: 'force-cache' })
+      const res = await fetch(catalogUrl('/curated-makerworld.json'), { cache: 'force-cache' })
       if (!res.ok) throw new Error(`curated catalog ${res.status}`)
       const data = (await res.json()) as CuratedFile
       catalogCdn = data.cdn || DEFAULT_CDN
@@ -127,7 +125,7 @@ async function loadGlbIndex(): Promise<Map<number, string>> {
   if (glbLoadPromise) return glbLoadPromise
   glbLoadPromise = (async () => {
     try {
-      const res = await fetch(glbIndexPath, { cache: 'force-cache' })
+      const res = await fetch(catalogUrl(glbIndexPath), { cache: 'force-cache' })
       if (!res.ok) throw new Error(`glb index ${res.status}`)
       const data = (await res.json()) as {
         cdn?: string
@@ -226,17 +224,14 @@ export function filterCurated(opts: {
   const keywords = opts.keywords
   const filament = opts.filament
 
-  // Curated JSON is already blocklist-filtered at build time. Skip O(N) re-scan
+  // Curated JSON is already blocklist-filtered (npm run test:catalog enforces it). Skip O(N) re-scan
   // when Parent Mode still uses the built-in defaults (common kid path).
   const mustRescanBlocklist = !isDefaultBlockedKeywords(keywords)
 
   const out: CuratedMwModel[] = []
   for (const m of list) {
     if (hidden.has(mwModelKey(m.id))) continue
-    if (mustRescanBlocklist) {
-      const { norm, raw } = modelFilterBlobs(m)
-      if (findBlockedOnNormalized(norm, raw, keywords) !== null) continue
-    }
+    if (mustRescanBlocklist && findBlockedPrepared(preparedModelText(m), keywords) !== null) continue
     if (cat) {
       const cats = m.categories?.length ? m.categories : [m.category]
       if (!cats.includes(cat) && m.category !== cat) continue
